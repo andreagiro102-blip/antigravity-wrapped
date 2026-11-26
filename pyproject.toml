@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "antigravity-wrapped"
+authors = [{name = "Andrea"}]
+dynamic = ["version"]
+description = "Your Antigravity year in review - tokens, cost, models, projects, tools, habits - from local logs."
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+dependencies = []
+keywords = ["antigravity", "gemini", "wrapped", "usage", "tokens", "statistics"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Environment :: Console",
+]
+
+[project.scripts]
+antigravity-wrapped = "antigravity_wrapped.cli:main"
+
+[tool.setuptools]
+packages = ["antigravity_wrapped"]
+
+[tool.setuptools.package-data]
+antigravity_wrapped = ["fonts/*.woff2", "fonts/OFL.txt"]
+
+[tool.setuptools.dynamic]
+version = {attr = "antigravity_wrapped.__version__"}
+
+[project.urls]
+Homepage = "https://github.com/andreagiro102-blip/antigravity-wrapped"
+Issues = "https://github.com/andreagiro102-blip/antigravity-wrapped/issues"

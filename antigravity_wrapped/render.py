@@ -265,10 +265,18 @@ def render(s: dict) -> str:
         timeline_title = "Day by day"
         timeline_sub = "per day; the busiest one highlighted."
     else:
-        vals = [m[key] for m in s["months"]]
-        firsts = [date(int(m["month"][:4]), int(m["month"][5:]), 1) for m in s["months"]]
+        by_month = {m["month"]: m for m in s["months"]}
+        all_months = []
+        y, mo = p["start"].year, p["start"].month
+        while (y, mo) <= (p["end"].year, p["end"].month):
+            mk = f"{y:04d}-{mo:02d}"
+            all_months.append(by_month.get(mk, {"month": mk, "tokens": 0, "usd": 0.0}))
+            y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1)
+        vals = [m[key] for m in all_months]
+        firsts = [date(int(m["month"][:4]), int(m["month"][5:]), 1) for m in all_months]
         labels = [f"{d:%b}" for d in firsts]
-        tips = [(f"{d:%B %Y}", amount(m)) for d, m in zip(firsts, s["months"])]
+        tips = [(f"{d:%B %Y}", amount(m) if m["tokens"] else "no activity")
+                for d, m in zip(firsts, all_months)]
         hot, every = vals.index(max(vals)), 1
         timeline_title = "Month by month"
         timeline_sub = "per month; the busiest one highlighted."
@@ -307,8 +315,11 @@ def render(s: dict) -> str:
                          + f' · {m[key] / total_model:.0%} of the {"cost" if priced else "total"}')
                         for m in s["models"][:6])
     top_p = s["projects"][0][key] if s["projects"] else 1
-    projects = meter_rows((x["name"], vfmt(x[key]), x[key] / (top_p or 1), "",
-                           f'{amount(x)} · {plural(x["sessions"], "session")}') for x in s["projects"])
+    projects = meter_rows((x["name"],
+                           big(x["tokens"]) + " tok" if priced and x["usd"] == 0 and x["tokens"] > 0 else vfmt(x[key]),
+                           x[key] / (top_p or 1), "",
+                           (f'{big(x["tokens"])} tokens, no price' if priced and x["usd"] == 0 and x["tokens"] > 0 else amount(x))
+                           + f' · {plural(x["sessions"], "session")}') for x in s["projects"])
     top_t = s["tools"][0][1] if s["tools"] else 1
     tools = meter_rows((name, f"{n:,}", n / top_t, "",
                         f"{plural(n, 'call')} · {n / (s['tool_calls'] or 1):.0%} of all tool calls")

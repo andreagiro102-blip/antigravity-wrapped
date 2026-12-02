@@ -155,6 +155,34 @@ class ScanTest(unittest.TestCase):
             err = pdf.html_to_pdf(__file__, os.path.join(self.tmp.name, "x.pdf"))
         self.assertIn("Save as PDF", err)
 
+    def test_aligned_2026_12_pricing_and_suffixes(self):
+        from antigravity_wrapped.pricing import price_for
+        table = load_prices()
+        self.assertEqual(price_for("CLAUDE-FABLE-5-2-MAX", table), (8.00, 40.00, 0.20))
+        self.assertEqual(price_for("claude-sonnet-5-5-high", table), (2.00, 10.00, 0.10))
+        self.assertEqual(price_for("claude-haiku-5-5", table, 100_000), (0.10, 0.50, 0.01))
+        self.assertEqual(price_for("claude-haiku-5-5", table, 100_001), (0.50, 2.50, 0.05))
+        self.assertEqual(price_for("gemini-4-neon-preview-11-20", table), (2.50, 15.00, 0.25))
+
+    def test_month_chart_includes_empty_gap_months(self):
+        self.write_conv("conv-aug", [
+            planner_step(0, "2026-08-10T10:00:00Z"),
+        ])
+        html = render(build(scan(self.tmp.name), load_prices()))
+        self.assertIn('data-t="June 2026"', html)
+        self.assertIn('data-t="July 2026"', html)
+
+    def test_env_var_fallback_and_cli_validation(self):
+        from unittest import mock
+        from antigravity_wrapped.cli import main
+        from antigravity_wrapped.scan import default_antigravity_dir
+        with mock.patch.dict(os.environ, {"ANTIGRAVITY_DIR": self.tmp.name}, clear=False):
+            os.environ.pop("ANTIGRAVITY_DATA_DIR", None)
+            self.assertEqual(default_antigravity_dir(), self.tmp.name)
+        out_html = os.path.join(self.tmp.name, "nested", "out.html")
+        self.assertEqual(main(["--antigravity-dir", self.tmp.name, "-o", out_html, "--no-open"]), 0)
+        self.assertTrue(os.path.isfile(out_html))
+
 
 if __name__ == "__main__":
     unittest.main()

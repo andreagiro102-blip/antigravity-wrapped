@@ -11,7 +11,7 @@ import re
 
 # USD per million tokens: (input, output, cache_read).
 # Cache writes (if ever logged) are billed at 1.25x input.
-PRICES_UPDATED = "2026-11"
+PRICES_UPDATED = "2026-12"
 PRICES = {
     # Gemini 4 / 3.x / 2.5 families used in Antigravity
     "gemini-4-neon": (2.50, 15.00, 0.25),
@@ -28,7 +28,9 @@ PRICES = {
     "gemini-3-flash": (0.50, 3.00, 0.05),
     "gemini-2.5-pro": (1.25, 10.00, 0.125),
     "gemini-2.5-flash": (0.30, 2.50, 0.03),
-    # Claude models available inside Antigravity
+    # Claude models available inside Antigravity (aligned with claude-wrapped 2026-12)
+    "claude-opus-4-1": (15.00, 75.00, 1.50),
+    "claude-opus-4-5": (5.00, 25.00, 0.50),
     "claude-opus-4-6": (5.00, 25.00, 0.50),
     "claude-opus-4-7": (5.00, 25.00, 0.50),
     "claude-opus-4-8": (5.00, 25.00, 0.50),
@@ -36,47 +38,77 @@ PRICES = {
     "claude-opus-5-5": (4.00, 20.00, 0.20),
     "claude-fable-5": (10.00, 50.00, 1.00),
     "claude-fable-5-1": (10.00, 50.00, 0.25),
+    "claude-fable-5-2": (8.00, 40.00, 0.20),
+    "claude-sonnet-4": (3.00, 15.00, 0.30),
     "claude-sonnet-4-5": (3.00, 15.00, 0.30),
     "claude-sonnet-4-6": (3.00, 15.00, 0.30),
     "claude-sonnet-5": (2.00, 10.00, 0.20),
+    "claude-sonnet-5-5": (2.00, 10.00, 0.10),
     "claude-haiku-4-5": (1.00, 5.00, 0.10),
+    "claude-haiku-5-5": (0.10, 0.50, 0.01),
+}
+LONG_CONTEXT = {
+    "claude-haiku-5-5": (100_000, (0.50, 2.50, 0.05)),
 }
 CACHE_WRITE_MULT = 1.25
 
-_EFFORT_RE = re.compile(r"-(?:minimal|low|medium|high|xhigh)$")
+_EFFORT_RE = re.compile(r"-(?:minimal|low|medium|high|xhigh|max)$", re.IGNORECASE)
 _DATE_RE = re.compile(r"-\d{8}$")
+_PREVIEW_RE = re.compile(r"-(?:preview|exp)(?:-\d{2}-\d{2})?$", re.IGNORECASE)
 
 
 def load_prices(path: str | None = None) -> dict:
     table = dict(PRICES)
     if path:
         with open(path, encoding="utf-8") as fh:
-            table.update({k: tuple(v) for k, v in json.load(fh).items()})
+            raw = json.load(fh)
+        if not isinstance(raw, dict):
+            raise ValueError("expected a JSON object mapping model names to [input, output, cache_read]")
+        for k, v in raw.items():
+            if not isinstance(v, list) or len(v) != 3:
+                raise ValueError(f"invalid price entry for {k!r}: expected [input, output, cache_read]")
+            table[k.strip().lower()] = (float(v[0]), float(v[1]), float(v[2]))
     return table
 
 
-def price_for(model: str, table: dict):
-    """Exact match, then without an Antigravity effort suffix (-low/-medium/-high/-xhigh)
-    or a date suffix (-20261001).
+def _canonical(model: str, table: dict) -> str:
+    s = model.strip().lower()
+    if s in table:
+        return s
+    s = _EFFORT_RE.sub("", s)
+    if s in table:
+        return s
+    s = _DATE_RE.sub("", s)
+    if s in table:
+        return s
+    return _PREVIEW_RE.sub("", s)
+
+
+def price_for(model: str, table: dict, prompt_tokens: int = 0):
+    """Exact match, then without an Antigravity effort suffix (-low/-medium/-high/-xhigh/-max),
+    a date suffix (-20261001), or a preview/exp tag.
 
     No blind prefix matching on purpose: unknown models are reported as unpriced instead.
     """
-    if model in table:
-        return table[model]
-    base = _EFFORT_RE.sub("", model)
-    if base in table:
-        return table[base]
-    base = _DATE_RE.sub("", base)
-    return table.get(base)
+    key = _canonical(model, table)
+    p = table.get(key)
+    if p is None:
+        return None
+    if prompt_tokens and p == PRICES.get(key) and key in LONG_CONTEXT:
+        limit, long_p = LONG_CONTEXT[key]
+        if prompt_tokens > limit:
+            return long_p
+    return p
 
 
 def message_cost(msg, table: dict):
     """(cost in USD, saved by cache reads) for one step, or (None, 0) if unpriced."""
-    p = price_for(msg.model, table)
+    t = msg.tokens
+    prompt_tokens = t["input"] + t["cache_read"] + t["cache_write"]
+    p = price_for(msg.model, table, prompt_tokens)
     if p is None:
         return None, 0.0
     pin, pout, pread = p
-    t = msg.tokens
     usd = (
         t["input"] * pin
         + t["output"] * pout

@@ -155,6 +155,87 @@ class ScanTest(unittest.TestCase):
             err = pdf.html_to_pdf(__file__, os.path.join(self.tmp.name, "x.pdf"))
         self.assertIn("Save as PDF", err)
 
+    def test_explicit_cache_write_and_family_pricing(self):
+        self.write_conv("conv-cw", [
+            # Gemini cache_write_tokens: billed at 1.0x input ($2.50/M for gemini-4-neon)
+            {
+                **planner_step(0, "2026-05-07T09:00:00Z", model="gemini-4-neon-high", inp=0, out=0, cr=0),
+                "cache_write_tokens": 1_000_000,
+            },
+            # Claude cache_creation_input_tokens alias: billed at 1.25x input ($5.00/M for claude-opus-5-5 at $4/M)
+            {
+                **planner_step(1, "2026-05-07T09:01:00Z", model="claude-opus-5-5-medium", inp=0, out=0, cr=1_000_000),
+                "cache_creation_input_tokens": 1_000_000,
+            },
+        ])
+        s = build(scan(self.tmp.name), load_prices(), since=date(2026, 5, 7))
+        self.assertEqual(s["tokens"]["cache_write"], 2_000_000)
+        # Gemini: 1M * $2.50 = $2.50
+        # Claude: 1M * $0.20 (cr) + 1M * $5.00 (cw = 1.25 * $4) = $5.20 -> total = $7.70
+        self.assertAlmostEqual(s["api_usd"], 7.70, places=6)
+        # Net cache savings: Gemini 0 + Claude (1M*(4-0.2) - 1M*(5-4)) = $2.80
+        self.assertAlmostEqual(s["cache_saved_usd"], 2.80, places=6)
+        html = render(s)
+        self.assertIn("Cache write", html)
+
+    def test_cache_write_not_estimated_when_absent(self):
+        s = build(scan(self.tmp.name), load_prices())
+        self.assertEqual(s["tokens"]["cache_write"], 0)
+        html = render(s)
+        self.assertIn("Cache write", html)
+
+    def test_custom_four_tuple_cache_write_price(self):
+        p_file = os.path.join(self.tmp.name, "prices.json")
+        with open(p_file, "w", encoding="utf-8") as fh:
+            json.dump({"custom-model": [2.0, 10.0, 0.2, 4.0]}, fh)
+        self.write_conv("conv-custom", [
+            {
+                **planner_step(0, "2026-05-08T09:00:00Z", model="custom-model", inp=0, out=0, cr=0),
+                "cache_write_tokens": 500_000,
+            },
+        ])
+        s = build(scan(self.tmp.name), load_prices(p_file), since=date(2026, 5, 8))
+        self.assertAlmostEqual(s["api_usd"], 2.0, places=6)
+        self.assertEqual(s["cache_saved_usd"], 0.0)
+
+    def test_fable_5_2_sonnet_5_5_and_haiku_5_5_pricing(self):
+        self.write_conv("conv-new-claude", [
+            planner_step(0, "2026-12-01T09:00:00Z", model="claude-fable-5-2-high", inp=10, out=200, cr=1000),
+            planner_step(1, "2026-12-01T09:01:00Z", model="claude-sonnet-5-5-medium", inp=10, out=200, cr=1000),
+            planner_step(2, "2026-12-01T09:02:00Z", model="claude-haiku-5-5", inp=10, out=200, cr=1000),
+            planner_step(3, "2026-12-01T09:03:00Z", model="claude-haiku-5-5", inp=1000, out=200, cr=100_000),
+        ])
+        s = build(scan(self.tmp.name), load_prices(), since=date(2026, 12, 1))
+        self.assertEqual(s["unpriced"], {})
+        by_m = {m["model"]: m["usd"] for m in s["models"]}
+        self.assertAlmostEqual(by_m["claude-fable-5-2-high"], (10 * 8 + 200 * 40 + 1000 * 0.20) / 1e6, places=6)
+        self.assertAlmostEqual(by_m["claude-sonnet-5-5-medium"], (10 * 2 + 200 * 10 + 1000 * 0.10) / 1e6, places=6)
+        # haiku-5-5 has one short request (<=100K) and one long-context request (>100K)
+        expected_haiku = ((10 * 0.10 + 200 * 0.50 + 1000 * 0.01) + (1000 * 0.50 + 200 * 2.50 + 100_000 * 0.05)) / 1e6
+        self.assertAlmostEqual(by_m["claude-haiku-5-5"], expected_haiku, places=6)
+
+    def test_extra_archetypes_and_share_card_privacy(self):
+        from antigravity_wrapped.archetype import pick_archetype
+        base = {"night_share": 0.05, "morning_share": 0.1, "weekend_share": 0.2, "subagent_share": 0.05,
+                "avg_session_min": 30, "tool_calls_per_prompt": 5, "longest_streak_days": 4,
+                "models_used": 2, "active_days": 12}
+        self.assertEqual(pick_archetype({**base, "morning_share": 0.45})[0], "The Early Bird")
+        self.assertEqual(pick_archetype({**base, "longest_streak_days": 21})[0], "The Streak Keeper")
+        self.assertEqual(pick_archetype({**base, "models_used": 6})[0], "The Polyglot")
+
+        s = build(scan(self.tmp.name), load_prices())
+        self.assertIn("pace", s)
+        html = render(s)
+        self.assertIn('id="share-modal"', html)
+        self.assertIn('class="btn icon theme-btn"', html)
+        # Extract embedded share-card JSON and verify project names never leak into it
+        marker = '<script id="wrapped-data" type="application/json">'
+        start = html.index(marker) + len(marker)
+        end = html.index("</script>", start)
+        payload = json.loads(html[start:end])
+        self.assertNotIn("my app", json.dumps(payload))
+        self.assertEqual(payload["brand"], "Antigravity Wrapped")
+
 
 if __name__ == "__main__":
     unittest.main()

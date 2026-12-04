@@ -6,17 +6,41 @@ build-backend = "setuptools.build_meta"
 name = "antigravity-wrapped"
 authors = [{name = "Andrea"}]
 dynamic = ["version"]
-description = "Your Antigravity year in review - tokens, cost, models, projects, tools, habits - from local logs."
+description = "Antigravity Wrapped — Spotify Wrapped for Google Antigravity. Tokens, API-equivalent cost, models, calendar heatmap, share card & PDF from local logs."
 readme = "README.md"
 requires-python = ">=3.9"
 license = {text = "MIT"}
 dependencies = []
-keywords = ["antigravity", "gemini", "wrapped", "usage", "tokens", "statistics"]
+keywords = [
+  "antigravity",
+  "google-antigravity",
+  "antigravity-wrapped",
+  "spotify-wrapped",
+  "wrapped",
+  "year-in-review",
+  "gemini",
+  "claude",
+  "ai-coding",
+  "coding-agent",
+  "usage",
+  "tokens",
+  "cost-tracker",
+  "analytics",
+  "statistics",
+  "cli",
+]
 classifiers = [
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "License :: OSI Approved :: MIT License",
   "Operating System :: OS Independent",
   "Environment :: Console",
+  "Topic :: Software Development",
+  "Topic :: Utilities",
 ]
 
 [project.scripts]
@@ -32,5 +56,7 @@ antigravity_wrapped = ["fonts/*.woff2", "fonts/OFL.txt"]
 version = {attr = "antigravity_wrapped.__version__"}
 
 [project.urls]
-Homepage = "https://github.com/andreagiro102-blip/antigravity-wrapped"
+Homepage = "https://andreagiro102-blip.github.io/antigravity-wrapped/"
+Demo = "https://andreagiro102-blip.github.io/antigravity-wrapped/demo.html"
+Repository = "https://github.com/andreagiro102-blip/antigravity-wrapped"
 Issues = "https://github.com/andreagiro102-blip/antigravity-wrapped/issues"

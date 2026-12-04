@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://andreagiro102-blip.github.io/antigravity-wrapped/sitemap.xml

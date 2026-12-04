@@ -24,16 +24,23 @@ def pick_archetype(signals: dict) -> tuple[str, str] | None:
     """
     s = signals
     # rarest traits first: the first rule that matches wins
-    if s["night_share"] > 0.25:
+    if s.get("night_share", 0) > 0.25:
         return ("The Night Owl", f"{s['night_share']:.0%} of your prompts came after 10 pm")
-    if s["weekend_share"] > 0.35:
+    if s.get("morning_share", 0) > 0.30:
+        return ("The Early Bird", f"{s['morning_share']:.0%} of your prompts came before 10 am")
+    if s.get("weekend_share", 0) > 0.35:
         return ("The Weekend Warrior", f"{s['weekend_share']:.0%} of your prompts on Saturdays and Sundays")
-    if s["subagent_share"] > 0.25:
+    if s.get("subagent_share", 0) > 0.25:
         return ("The Swarm Commander",
                 f"{s['subagent_share']:.0%} of your model steps were run by subagents and swarm workers")
-    if s["avg_session_min"] > 60:
+    if s.get("avg_session_min", 0) > 60:
         return ("The Marathoner", f"your sessions lasted {s['avg_session_min']:.0f} minutes on average")
-    if s["tool_calls_per_prompt"] > 25:
+    if s.get("tool_calls_per_prompt", 0) > 25:
         return ("The Delegator",
                 f"Antigravity made {s['tool_calls_per_prompt']:.0f} tool calls for every prompt you typed")
-    return ("The Builder", f"{s['active_days']} days shipping with Antigravity")
+    if s.get("longest_streak_days", 0) >= 14:
+        return ("The Streak Keeper",
+                f"you shipped {s['longest_streak_days']} consecutive days without missing one")
+    if s.get("models_used", 0) >= 5:
+        return ("The Polyglot", f"you worked across {s['models_used']} different models")
+    return ("The Builder", f"{s.get('active_days', 0)} days shipping with Antigravity")

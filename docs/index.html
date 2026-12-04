@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Antigravity Wrapped — Spotify Wrapped for Google Antigravity (Tokens, Cost &amp; Stats)</title>
+  <meta name="description" content="Generate your Google Antigravity year in review from local logs. Interactive HTML report with tokens, API-equivalent cost, Gemini &amp; Claude models, calendar heatmap, PNG share card &amp; PDF. 100% local, zero dependencies.">
+  <meta name="keywords" content="Antigravity Wrapped, Google Antigravity Wrapped, Antigravity usage stats, Antigravity token counter, Gemini coding stats, Spotify Wrapped for Antigravity, AI coding year in review">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://andreagiro102-blip.github.io/antigravity-wrapped/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Antigravity Wrapped — Spotify Wrapped for Google Antigravity">
+  <meta property="og:description" content="Your year with Google Antigravity in one local page: tokens, API-equivalent cost, Gemini &amp; Claude models, calendar heatmap, coding personality, PNG share card &amp; A4 PDF.">
+  <meta property="og:url" content="https://andreagiro102-blip.github.io/antigravity-wrapped/">
+  <meta property="og:image" content="https://andreagiro102-blip.github.io/antigravity-wrapped/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Antigravity Wrapped — Spotify Wrapped for Google Antigravity">
+  <meta name="twitter:description" content="One command, zero dependencies, 100% local. Turn ~/.gemini/antigravity logs into an interactive year-in-review report, PNG share card &amp; PDF.">
+  <meta name="twitter:image" content="https://andreagiro102-blip.github.io/antigravity-wrapped/og-card.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "Antigravity Wrapped",
+        "alternateName": "Google Antigravity Wrapped",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Windows, macOS, Linux",
+        "softwareVersion": "0.2.0",
+        "license": "https://opensource.org/licenses/MIT",
+        "url": "https://andreagiro102-blip.github.io/antigravity-wrapped/",
+        "downloadUrl": "https://github.com/andreagiro102-blip/antigravity-wrapped",
+        "codeRepository": "https://github.com/andreagiro102-blip/antigravity-wrapped",
+        "description": "Local, zero-dependency Python CLI that turns Google Antigravity transcripts into an interactive Spotify Wrapped-style HTML report, privacy-safe PNG share card, and A4 PDF.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How do I generate my Google Antigravity Wrapped?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Run 'uvx --from git+https://github.com/andreagiro102-blip/antigravity-wrapped antigravity-wrapped' or 'pipx run --spec git+https://github.com/andreagiro102-blip/antigravity-wrapped antigravity-wrapped'. It reads your local ~/.gemini/antigravity logs and opens a self-contained HTML report in your browser."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Antigravity Wrapped upload my prompts or code?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Antigravity Wrapped runs 100% locally with zero network calls and zero third-party dependencies. Prompt and reply text is never read into the report, and the built-in PNG Share Card automatically excludes project folder names."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does Antigravity Wrapped calculate API-equivalent cost?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "It deduplicates transcript steps by (conversation_id, step_index), attributes CHECKPOINT compaction steps to the active model, applies current Gemini and Claude API list prices (1.0x cache write on Gemini, 1.25x on Claude), and never guesses prices for unknown models."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I export a shareable PNG card or PDF?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Click 'Share Card' in the HTML report to download a privacy-safe 1200x630 landscape or 1080x1350 portrait PNG (light or dark), or pass --pdf to generate a clean A4 PDF directly."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root{--ink:#1d1b18;--mute:#6b665e;--line:#e8e4dc;--paper:#fdfcfa;--card:#ffffff;--chip:#f2eee7;--acc:#3b5bdb;--acc-soft:#dbe4ff;
+    --serif:Georgia,"Times New Roman",serif;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+    a{color:var(--acc);text-decoration:none}
+    a:hover{text-decoration:underline}
+    main{max-width:940px;margin:0 auto;padding:56px 24px 64px}
+    .nav{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:44px}
+    .kicker{font:600 12px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
+    .nav-links{display:flex;gap:18px;font:500 13px/1 var(--mono)}
+    .nav-links a{color:var(--mute)}
+    .nav-links a:hover{color:var(--ink)}
+    h1{font:700 clamp(40px,7vw,68px)/1.02 var(--serif);letter-spacing:-.025em;margin:0 0 18px}
+    h1 em{font-style:normal;color:var(--acc)}
+    .lead{font-size:19px;color:var(--mute);max-width:60ch;margin:0 0 28px}
+    .cta{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:36px}
+    .btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:999px;font:600 13px/1 var(--mono);letter-spacing:.05em;text-transform:uppercase;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none!important}
+    .btn:hover{border-color:var(--ink)}
+    .btn.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+    .btn.primary:hover{filter:brightness(1.06)}
+    .preview{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--card);box-shadow:0 16px 40px #1d1b1812;margin-bottom:48px}
+    .preview img{display:block;width:100%;height:auto}
+    section{padding:42px 0;border-top:1px solid var(--line)}
+    h2{font:700 30px/1.15 var(--serif);letter-spacing:-.02em;margin:0 0 12px}
+    .sub{color:var(--mute);margin:0 0 24px;max-width:64ch}
+    .cmd-box{position:relative;background:#1d1b18;color:#f4f1ea;border-radius:14px;padding:18px 20px;font:13.5px/1.7 var(--mono);overflow:auto}
+    .cmd-box .copy{position:absolute;top:12px;right:12px;background:#2f2c27;color:#f4f1ea;border:1px solid #454039;border-radius:8px;padding:6px 11px;font:500 11px/1 var(--mono);text-transform:uppercase;cursor:pointer}
+    .cmd-box .copy:hover{border-color:#a39d92}
+    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+    .card h3{font:600 16px/1.3 var(--sans);margin:0 0 6px}
+    .card p{margin:0;font-size:14px;color:var(--mute)}
+    .faq details{border-top:1px solid var(--line);padding:16px 0}
+    .faq details:last-child{border-bottom:1px solid var(--line)}
+    .faq summary{font:600 16px/1.4 var(--sans);cursor:pointer;list-style:none}
+    .faq summary::-webkit-details-marker{display:none}
+    .faq p{margin:10px 0 0;color:var(--mute);max-width:68ch}
+    .sister{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;background:var(--chip);border:1px solid var(--line);border-radius:16px;padding:22px 24px}
+    .sister h3{margin:0 0 4px;font:700 20px/1.2 var(--serif)}
+    .sister p{margin:0;color:var(--mute);font-size:14.5px}
+    footer{border-top:1.5px solid var(--ink);padding-top:18px;margin-top:42px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font:12px/1.6 var(--mono);color:var(--mute)}
+    @media (max-width:740px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<main>
+  <nav class="nav" aria-label="Primary">
+    <span class="kicker">Antigravity Wrapped · v0.2</span>
+    <div class="nav-links">
+      <a href="demo.html">Live Demo</a>
+      <a href="#quick-start">Quick Start</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/andreagiro102-blip/antigravity-wrapped">GitHub</a>
+    </div>
+  </nav>
+
+  <header>
+    <h1>Spotify Wrapped for<br><em>Google Antigravity</em>.</h1>
+    <p class="lead">Turn your local <code>~/.gemini/antigravity</code> logs into a self-contained editorial year-in-review report: deduplicated tokens, API-equivalent cost, Gemini &amp; Claude models, calendar heatmap, coding personality, PNG share card &amp; A4 PDF.</p>
+    <div class="cta">
+      <a class="btn primary" href="demo.html">Open Interactive Demo →</a>
+      <a class="btn" href="https://github.com/andreagiro102-blip/antigravity-wrapped">View on GitHub</a>
+    </div>
+    <div class="preview">
+      <a href="demo.html" aria-label="Open interactive Antigravity Wrapped demo report">
+        <img src="og-card.png" width="1200" height="630" alt="Antigravity Wrapped 2026 shareable summary card showing 2.3B tokens, $875 API-equivalent value, 241 active days, and The Night Owl coding personality">
+      </a>
+    </div>
+  </header>
+
+  <section id="quick-start">
+    <h2>One command. Zero dependencies.</h2>
+    <p class="sub">Requires only Python 3.9+. Runs 100% locally with no network calls, no API keys, and no telemetry.</p>
+    <div class="cmd-box">
+      <button class="copy" type="button" data-copy="uvx --from git+https://github.com/andreagiro102-blip/antigravity-wrapped antigravity-wrapped">Copy</button>
+      <code># Run instantly with uvx (or pipx)<br>uvx --from git+https://github.com/andreagiro102-blip/antigravity-wrapped antigravity-wrapped<br><br># Or with pipx<br>pipx run --spec git+https://github.com/andreagiro102-blip/antigravity-wrapped antigravity-wrapped<br><br># Also export an A4 PDF<br>antigravity-wrapped --year 2026 --pdf</code>
+    </div>
+  </section>
+
+  <section>
+    <h2>Built for accuracy, designed to share</h2>
+    <p class="sub">Every chart has interactive hover tooltips, light and dark editorial themes, and print-ready A4 styling.</p>
+    <div class="grid">
+      <article class="card">
+        <h3>Accurate Deduplication</h3>
+        <p>Deduplicates steps by <code>(conversation_id, step_index)</code> and attributes <code>CHECKPOINT</code> compaction tokens to the active model.</p>
+      </article>
+      <article class="card">
+        <h3>Gemini &amp; Claude Pricing</h3>
+        <p>Tracks API-equivalent cost across Gemini 4 / 3.x / 2.5 and Claude 5.5 / 5 / 4.x models, including effort tiers and real cache write multipliers.</p>
+      </article>
+      <article class="card">
+        <h3>Privacy-Safe PNG Card</h3>
+        <p>Export a 1200×630 landscape or 1080×1350 portrait PNG card directly in your browser. Project folder names and prompt text are never included.</p>
+      </article>
+      <article class="card">
+        <h3>Calendar &amp; Coding Clock</h3>
+        <p>GitHub-style daily heatmap, monthly cost curve, peak hour, favorite weekday, longest streak, and active coding hours with idle gaps excluded.</p>
+      </article>
+      <article class="card">
+        <h3>Subagents &amp; Personalities</h3>
+        <p>Reads <code>conversation_summaries.db</code> read-only to detect workspaces, subagents, swarm workers, and assign your coding personality.</p>
+      </article>
+      <article class="card">
+        <h3>100% Offline &amp; Open Source</h3>
+        <p>Standard library only, fonts embedded in the output HTML, MIT licensed. Pass <code>--json</code> for your own dashboards or <code>--hide-projects</code> before sharing.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="faq" class="faq">
+    <h2>Frequently asked questions</h2>
+    <details open>
+      <summary>How does Antigravity Wrapped read my Google Antigravity data?</summary>
+      <p>It scans local JSONL transcripts in <code>~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl</code> and opens <code>conversation_summaries.db</code> in read-only mode to map workspaces and subagent runs.</p>
+    </details>
+    <details>
+      <summary>Does any of my code or prompt text leave my computer?</summary>
+      <p>Never. Prompt and reply text is ignored completely — only timestamps, token counts, model names, tool names, and workspace folder names are read. The generated HTML file embeds its own fonts and makes zero network requests.</p>
+    </details>
+    <details>
+      <summary>Why is the cost labeled "API-equivalent"?</summary>
+      <p>Antigravity plan users do not pay per-token API rates. The dollar figure shows what the exact same token volume (including prompt cache reads and writes) would cost at public API list prices.</p>
+    </details>
+    <details>
+      <summary>Can I customize model prices or filter by date range?</summary>
+      <p>Yes — use <code>--year 2026</code>, <code>--since YYYY-MM-DD</code>, <code>--until YYYY-MM-DD</code>, or <code>--prices prices.json</code> to add or override any model's rates.</p>
+    </details>
+  </section>
+
+  <section>
+    <div class="sister">
+      <div>
+        <h3>Also using Claude Code?</h3>
+        <p>Try <strong>Claude Code Wrapped</strong> — the sister tool built with the same local-first accuracy and editorial design for <code>~/.claude/projects</code>.</p>
+      </div>
+      <a class="btn" href="https://andreagiro102-blip.github.io/claude-wrapped/">Visit Claude Code Wrapped →</a>
+    </div>
+  </section>
+
+  <footer>
+    <span>MIT License · Unofficial project, not affiliated with Google.</span>
+    <span><a href="https://github.com/andreagiro102-blip/antigravity-wrapped">github.com/andreagiro102-blip/antigravity-wrapped</a></span>
+  </footer>
+</main>
+<script>
+document.querySelectorAll("[data-copy]").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    navigator.clipboard && navigator.clipboard.writeText(btn.getAttribute("data-copy")).then(function () {
+      btn.textContent = "Copied!";
+      setTimeout(function () { btn.textContent = "Copy"; }, 1600);
+    });
+  });
+});
+</script>
+</body>
+</html>

@@ -179,11 +179,14 @@ def scan(ag_dir: str) -> Scan:
                 elif kind == "CHECKPOINT":
                     model = last_model
 
+                raw_cw = d.get("cache_write_tokens")
+                if raw_cw is None:
+                    raw_cw = d.get("cache_creation_input_tokens")
                 tokens = {
-                    "input": int(d.get("input_tokens") or 0),
-                    "output": int(d.get("output_tokens") or 0),
-                    "cache_read": int(d.get("cache_read_tokens") or 0),
-                    "cache_write": int(d.get("cache_write_tokens") or 0),
+                    "input": max(0, int(d.get("input_tokens") or 0)),
+                    "output": max(0, int(d.get("output_tokens") or 0)),
+                    "cache_read": max(0, int(d.get("cache_read_tokens") or 0)),
+                    "cache_write": max(0, int(raw_cw or 0)),
                 }
                 raw_calls = d.get("tool_calls") if isinstance(d.get("tool_calls"), list) else []
                 tools = {

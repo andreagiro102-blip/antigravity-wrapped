@@ -128,11 +128,20 @@ def build(sc: Scan, prices: dict, since: date | None = None, until: date | None 
         "api_usd": usd_total,
     }
 
+    total_tokens = sum(tokens.values())
+    pace = {
+        "usd_per_active_day": usd_total / max(1, len(days)),
+        "tokens_per_prompt": total_tokens / max(1, n_prompts),
+        "prompts_per_active_day": n_prompts / max(1, len(days)),
+        "tool_calls_per_prompt": signals["tool_calls_per_prompt"],
+        "avg_session_min": signals["avg_session_min"],
+    }
+
     return {
         "period": {"start": days[0], "end": days[-1]},
-        "tokens": {**tokens, "total": sum(tokens.values())},
+        "tokens": {**tokens, "total": total_tokens},
         "api_usd": usd_total,
-        "cache_saved_usd": saved_total,
+        "cache_saved_usd": max(0.0, saved_total),
         "cache_hit_rate": signals["cache_hit_rate"],
         "unpriced": dict(unpriced),
         "messages": len(msgs),
@@ -153,6 +162,7 @@ def build(sc: Scan, prices: dict, since: date | None = None, until: date | None 
         "projects": top_projects,
         "project_count": len(projects),
         "tools": tools.most_common(8),
+        "pace": pace,
         "signals": signals,
         "archetype": pick_archetype(signals),
     }

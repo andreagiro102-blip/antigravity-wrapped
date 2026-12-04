@@ -80,7 +80,7 @@ Click **Share Card** in the report header to export a **1200×630** (X / LinkedI
 | `-o file.html` | Output path |
 | `--pdf [file.pdf]` | Also save an A4 PDF using locally installed Chrome, Edge, Chromium or Brave (`ANTIGRAVITY_WRAPPED_BROWSER` to pick one) |
 | `--no-open` | Don't open the browser automatically |
-| `--antigravity-dir PATH` | Another Antigravity data folder (also respects `ANTIGRAVITY_DATA_DIR`) |
+| `--antigravity-dir PATH` | Another Antigravity data folder (also respects `ANTIGRAVITY_DATA_DIR` / `ANTIGRAVITY_DIR`) |
 
 ## How it reads Google Antigravity logs accurately
 

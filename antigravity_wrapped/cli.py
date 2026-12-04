@@ -7,6 +7,7 @@ import os
 import sys
 import webbrowser
 from datetime import date
+from pathlib import Path
 
 from . import __version__
 from .pdf import html_to_pdf
@@ -43,15 +44,28 @@ def main(argv=None) -> int:
 
     since, until = a.since, a.until
     if a.year:
-        since, until = since or date(a.year, 1, 1), until or date(a.year, 12, 31)
+        try:
+            since, until = since or date(a.year, 1, 1), until or date(a.year, 12, 31)
+        except ValueError:
+            print(f"Invalid --year: {a.year}", file=sys.stderr)
+            return 1
+    if since and until and since > until:
+        print(f"--since ({since}) cannot be after --until ({until})", file=sys.stderr)
+        return 1
 
     if not os.path.isdir(os.path.join(a.antigravity_dir, "brain")):
         print(f"No Antigravity logs found in {a.antigravity_dir}/brain", file=sys.stderr)
         return 1
 
+    try:
+        prices = load_prices(a.prices)
+    except (OSError, ValueError, TypeError) as e:
+        print(f"Could not load --prices file: {e}", file=sys.stderr)
+        return 1
+
     sc = scan(a.antigravity_dir)
     try:
-        s = build(sc, load_prices(a.prices), since, until, a.hide_projects)
+        s = build(sc, prices, since, until, a.hide_projects)
     except NoData as e:
         print(e, file=sys.stderr)
         return 1
@@ -60,9 +74,12 @@ def main(argv=None) -> int:
         print(json.dumps(s, default=str, indent=2))
         return 0
 
-    with open(a.out, "w", encoding="utf-8") as fh:
-        fh.write(render(s))
     path = os.path.abspath(a.out)
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(render(s))
     print(f"Antigravity Wrapped ({s['period']['start']} to {s['period']['end']})")   # ASCII only: Windows cp1252
     print(f"  Transcripts : {sc.files:,} ({s['messages']:,} model steps)")
     cost_part = f" | {usd(s['api_usd'])} API-equivalent" if s["api_usd"] > 0 else ""
@@ -82,7 +99,7 @@ def main(argv=None) -> int:
         print(f"\nNo price for: {', '.join(sorted(s['unpriced']))} (tokens counted, cost not). See --prices.")
 
     if not a.no_open:
-        webbrowser.open(f"file://{path}")
+        webbrowser.open(Path(path).as_uri())
     return 0
 
 

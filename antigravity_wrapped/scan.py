@@ -15,12 +15,12 @@ workspace folder names. Prompt and reply text is never stored or written out.
 """
 from __future__ import annotations
 
-import glob
 import json
 import os
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 from urllib.parse import unquote
 
 TOKEN_KINDS = ("input", "output", "cache_read", "cache_write")
@@ -55,7 +55,11 @@ class Scan:
 
 
 def default_antigravity_dir() -> str:
-    return os.environ.get("ANTIGRAVITY_DATA_DIR") or os.path.expanduser("~/.gemini/antigravity")
+    return (
+        os.environ.get("ANTIGRAVITY_DATA_DIR")
+        or os.environ.get("ANTIGRAVITY_DIR")
+        or os.path.expanduser("~/.gemini/antigravity")
+    )
 
 
 def parse_ts(s: str) -> datetime:
@@ -92,17 +96,18 @@ def _load_db_metadata(ag_dir: str) -> dict[str, tuple[str, bool]]:
     meta: dict[str, tuple[str, bool]] = {}
     conn = None
     try:
-        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        db_uri = Path(db_path).resolve().as_uri() + "?mode=ro"
+        conn = sqlite3.connect(db_uri, uri=True, timeout=2.0)
         cur = conn.cursor()
         cur.execute(
-            "SELECT conversation_id, workspace_uris, parent_conversation_id, nesting_depth, agent_name "
+            "SELECT conversation_id, workspace_uris, parent_conversation_id, nesting_depth "
             "FROM conversation_summaries"
         )
-        for cid, uris, parent_id, depth, agent_name in cur.fetchall():
+        for cid, uris, parent_id, depth in cur.fetchall():
             if not cid:
                 continue
             project = _project_from_uris(uris or "")
-            is_sub = bool(parent_id) or (depth or 0) > 0 or bool(agent_name)
+            is_sub = bool(parent_id) or int(depth or 0) > 0
             meta[str(cid)] = (project, is_sub)
     except sqlite3.Error:
         return {}

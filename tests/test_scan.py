@@ -210,7 +210,6 @@ class ScanTest(unittest.TestCase):
         by_m = {m["model"]: m["usd"] for m in s["models"]}
         self.assertAlmostEqual(by_m["claude-fable-5-2-high"], (10 * 8 + 200 * 40 + 1000 * 0.20) / 1e6, places=6)
         self.assertAlmostEqual(by_m["claude-sonnet-5-5-medium"], (10 * 2 + 200 * 10 + 1000 * 0.10) / 1e6, places=6)
-        # haiku-5-5 has one short request (<=100K) and one long-context request (>100K)
         expected_haiku = ((10 * 0.10 + 200 * 0.50 + 1000 * 0.01) + (1000 * 0.50 + 200 * 2.50 + 100_000 * 0.05)) / 1e6
         self.assertAlmostEqual(by_m["claude-haiku-5-5"], expected_haiku, places=6)
 
@@ -228,13 +227,40 @@ class ScanTest(unittest.TestCase):
         html = render(s)
         self.assertIn('id="share-modal"', html)
         self.assertIn('class="btn icon theme-btn"', html)
-        # Extract embedded share-card JSON and verify project names never leak into it
         marker = '<script id="wrapped-data" type="application/json">'
         start = html.index(marker) + len(marker)
         end = html.index("</script>", start)
         payload = json.loads(html[start:end])
         self.assertNotIn("my app", json.dumps(payload))
         self.assertEqual(payload["brand"], "Antigravity Wrapped")
+
+    def test_aligned_2026_12_pricing_and_suffixes(self):
+        from antigravity_wrapped.pricing import price_for
+        table = load_prices()
+        self.assertEqual(price_for("CLAUDE-FABLE-5-2-MAX", table), (8.00, 40.00, 0.20))
+        self.assertEqual(price_for("claude-sonnet-5-5-high", table), (2.00, 10.00, 0.10))
+        self.assertEqual(price_for("claude-haiku-5-5", table, 100_000), (0.10, 0.50, 0.01))
+        self.assertEqual(price_for("claude-haiku-5-5", table, 100_001), (0.50, 2.50, 0.05))
+        self.assertEqual(price_for("gemini-4-neon-preview-11-20", table), (2.50, 15.00, 0.25))
+
+    def test_month_chart_includes_empty_gap_months(self):
+        self.write_conv("conv-aug", [
+            planner_step(0, "2026-08-10T10:00:00Z"),
+        ])
+        html = render(build(scan(self.tmp.name), load_prices()))
+        self.assertIn('data-t="June 2026"', html)
+        self.assertIn('data-t="July 2026"', html)
+
+    def test_env_var_fallback_and_cli_validation(self):
+        from unittest import mock
+        from antigravity_wrapped.cli import main
+        from antigravity_wrapped.scan import default_antigravity_dir
+        with mock.patch.dict(os.environ, {"ANTIGRAVITY_DIR": self.tmp.name}, clear=False):
+            os.environ.pop("ANTIGRAVITY_DATA_DIR", None)
+            self.assertEqual(default_antigravity_dir(), self.tmp.name)
+        out_html = os.path.join(self.tmp.name, "nested", "out.html")
+        self.assertEqual(main(["--antigravity-dir", self.tmp.name, "-o", out_html, "--no-open"]), 0)
+        self.assertTrue(os.path.isfile(out_html))
 
 
 if __name__ == "__main__":

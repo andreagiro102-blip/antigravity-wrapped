@@ -16,9 +16,12 @@ import re
 # - Gemini models: 1.0x input (implicit prompt caching has no write surcharge)
 PRICES_UPDATED = "2026-12"
 PRICES = {
-    # Gemini 4 / 3.x / 2.5 families used in Antigravity
+    # Gemini Helium / 4 / 3.x / 2.5 families used in Antigravity
+    "gemini-helium": (1.50, 7.50, 0.075),
+    "gemini-4-helium": (1.50, 7.50, 0.075),
     "gemini-4-neon": (2.50, 15.00, 0.25),
     "gemini-4-hydrogen": (1.25, 10.00, 0.125),
+    "gemini-4-hydrogen-tiered": (1.25, 10.00, 0.125),
     "gemini-4-carbon": (0.50, 3.00, 0.05),
     "gemini-4-argon": (0.30, 2.50, 0.03),
     "gemini-4-pro": (2.50, 15.00, 0.25),

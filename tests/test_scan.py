@@ -236,12 +236,31 @@ class ScanTest(unittest.TestCase):
 
     def test_aligned_2026_12_pricing_and_suffixes(self):
         from antigravity_wrapped.pricing import price_for
+        from antigravity_wrapped.render import model_name
         table = load_prices()
         self.assertEqual(price_for("CLAUDE-FABLE-5-2-MAX", table), (8.00, 40.00, 0.20))
         self.assertEqual(price_for("claude-sonnet-5-5-high", table), (2.00, 10.00, 0.10))
         self.assertEqual(price_for("claude-haiku-5-5", table, 100_000), (0.10, 0.50, 0.01))
         self.assertEqual(price_for("claude-haiku-5-5", table, 100_001), (0.50, 2.50, 0.05))
         self.assertEqual(price_for("gemini-4-neon-preview-11-20", table), (2.50, 15.00, 0.25))
+        self.assertEqual(price_for("gemini-helium-medium", table), (1.50, 7.50, 0.075))
+        self.assertEqual(price_for("gemini-helium-xhigh", table), (1.50, 7.50, 0.075))
+        self.assertEqual(price_for("gemini-4-helium-high", table), (1.50, 7.50, 0.075))
+        self.assertEqual(price_for("gemini-4-hydrogen-tiered-high", table), (1.25, 10.00, 0.125))
+        self.assertEqual(price_for("gemini-4-hydrogen-tiered-xhigh", table), (1.25, 10.00, 0.125))
+        self.assertEqual(model_name("gemini-helium-medium"), "Gemini Helium (Med)")
+        self.assertEqual(model_name("gemini-4-hydrogen-tiered-high"), "Gemini 4 Hydrogen Tiered (High)")
+
+    def test_gemini_helium_cost_and_scan(self):
+        self.write_conv("conv-helium", [
+            planner_step(0, "2026-12-20T09:00:00Z", model="gemini-helium-medium", inp=100_000, out=20_000, cr=800_000),
+        ])
+        s = build(scan(self.tmp.name), load_prices(), since=date(2026, 12, 20))
+        self.assertEqual(s["unpriced"], {})
+        # (100k*1.50 + 20k*7.50 + 800k*0.075) / 1e6 = 0.15 + 0.15 + 0.06 = 0.36
+        self.assertAlmostEqual(s["api_usd"], 0.36, places=6)
+        # cache_saved = 800k * (1.50 - 0.075) / 1e6 = 1.14
+        self.assertAlmostEqual(s["cache_saved_usd"], 1.14, places=6)
 
     def test_month_chart_includes_empty_gap_months(self):
         self.write_conv("conv-aug", [

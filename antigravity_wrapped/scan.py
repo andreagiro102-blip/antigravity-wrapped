@@ -66,6 +66,14 @@ def parse_ts(s: str) -> datetime:
     return datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone()
 
 
+def _count(x) -> int:
+    """A token count from the log. Missing or malformed values count as "not logged"."""
+    try:
+        return max(0, int(x or 0))
+    except (ValueError, TypeError, OverflowError):
+        return 0
+
+
 def _project_from_uris(raw_uris: str) -> str:
     """Turn conversation_summaries.workspace_uris (JSON list of file:// URIs) into a folder name."""
     if not raw_uris:
@@ -188,10 +196,10 @@ def scan(ag_dir: str) -> Scan:
                 if raw_cw is None:
                     raw_cw = d.get("cache_creation_input_tokens")
                 tokens = {
-                    "input": max(0, int(d.get("input_tokens") or 0)),
-                    "output": max(0, int(d.get("output_tokens") or 0)),
-                    "cache_read": max(0, int(d.get("cache_read_tokens") or 0)),
-                    "cache_write": max(0, int(raw_cw or 0)),
+                    "input": _count(d.get("input_tokens")),
+                    "output": _count(d.get("output_tokens")),
+                    "cache_read": _count(d.get("cache_read_tokens")),
+                    "cache_write": _count(raw_cw),
                 }
                 raw_calls = d.get("tool_calls") if isinstance(d.get("tool_calls"), list) else []
                 tools = {

@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 from .archetype import pick_archetype
 from .pricing import message_cost
 from .scan import TOKEN_KINDS, Scan
 
 IDLE_GAP_MIN = 15   # a pause longer than this does not count as time spent in a session
+MAX_UNCOUNTED = .1  # with token counts missing on more of the active days, charts use active time
 
 
 class NoData(Exception):
@@ -56,6 +57,19 @@ def _clock_time(stretches) -> tuple[float, float, int]:
     return active, parallel, peak
 
 
+def _split_at_midnight(stretches) -> dict:
+    """{date: [stretches cut to that date]}, so a late night counts towards both days."""
+    out = defaultdict(list)
+    for s in stretches:
+        a = s["start"]
+        while a.date() < s["end"].date():
+            midnight = datetime.combine(a.date() + timedelta(days=1), time(), a.tzinfo)
+            out[a.date()].append({"start": a, "end": midnight})
+            a = midnight
+        out[a.date()].append({"start": a, "end": s["end"]})
+    return out
+
+
 def _longest_streak(days) -> tuple[int, date | None]:
     best, run, end, prev = 0, 0, None, None
     for d in sorted(days):
@@ -75,9 +89,10 @@ def build(sc: Scan, prices: dict, since: date | None = None, until: date | None 
         raise NoData("no Antigravity activity found in this period")
 
     tokens = {k: sum(m.tokens[k] for m in msgs) for k in TOKEN_KINDS}
+    total_tokens = sum(tokens.values())
     by_model = defaultdict(lambda: {"tokens": 0, "usd": 0.0, "messages": 0})
-    by_day = defaultdict(lambda: {"tokens": 0, "usd": 0.0, "messages": 0, "prompts": 0})
-    projects = defaultdict(lambda: {"tokens": 0, "usd": 0.0, "messages": 0, "sessions": set()})
+    by_day = defaultdict(lambda: {"tokens": 0, "usd": 0.0, "messages": 0, "prompts": 0, "hours": 0.0})
+    projects = defaultdict(lambda: {"tokens": 0, "usd": 0.0, "messages": 0, "sessions": set(), "hours": 0.0})
     tools = Counter()
     unpriced = Counter()
     usd_total = saved_total = 0.0
@@ -92,6 +107,7 @@ def build(sc: Scan, prices: dict, since: date | None = None, until: date | None 
                 usd = 0.0
             by_model[m.model]["tokens"] += n
             by_model[m.model]["usd"] += usd
+        if m.model and (n > 0 or not total_tokens):     # without any token counts, steps rank the models
             by_model[m.model]["messages"] += 1
         usd_total += usd
         saved_total += saved
@@ -120,27 +136,40 @@ def build(sc: Scan, prices: dict, since: date | None = None, until: date | None 
                              "active_min": _active_minutes(ev)})
     longest = max(sessions, key=lambda s: s["active_min"], default=None)
 
-    stretches = [{"start": a, "end": b, "longest": bool(longest) and s.id == longest["id"]}
-                 for s in sc.sessions.values()
-                 for a, b in _stretches([t for t in s.events if inside(t)])]
+    stretches, by_project = [], defaultdict(list)
+    for s in sc.sessions.values():
+        for a, b in _stretches([t for t in s.events if inside(t)]):
+            stretches.append({"start": a, "end": b, "longest": bool(longest) and s.id == longest["id"]})
+            by_project[s.project].append(stretches[-1])
+    for d, parts in _split_at_midnight(stretches).items():
+        if d in by_day:
+            by_day[d]["hours"] = _clock_time(parts)[0]
+    for name, p in projects.items():
+        p["hours"] = _clock_time(by_project[name])[0]
 
-    ranked = sorted(projects.items(),
-                    key=lambda kv: (kv[1]["usd"], kv[1]["tokens"], kv[1]["messages"]),
-                    reverse=True)
+    # What the charts measure. Older transcripts have no token counts, and a chart of tokens would
+    # show those months as empty, so with too many such days everything is ranked by active time.
+    worked = [d for d in sorted(by_day) if by_day[d]["messages"]]
+    uncounted = [d for d in worked if not by_day[d]["tokens"]]
+    partial = len(uncounted) > MAX_UNCOUNTED * len(worked)
+    measure = "hours" if partial else "usd" if usd_total > 0 else "tokens"
+    rank = lambda x: ((x["hours"],) if partial else ()) + (x["usd"], x["tokens"], x["messages"])
+
+    ranked = sorted(projects.items(), key=lambda kv: rank(kv[1]), reverse=True)
     alias = {name: (f"Project {i + 1}" if hide_projects else name) for i, (name, _) in enumerate(ranked)}
     top_projects = [{"name": alias[name], "tokens": p["tokens"], "usd": p["usd"],
-                     "sessions": len(p["sessions"])} for name, p in ranked[:6]]
+                     "hours": p["hours"], "sessions": len(p["sessions"])} for name, p in ranked[:6]]
     if longest:
         longest = {**longest, "project": alias.get(longest["project"], "Project ?" if hide_projects
                                                     else longest["project"])}
 
     days = sorted(by_day)
     streak, streak_end = _longest_streak(days)
-    busiest = max(days, key=lambda d: (by_day[d]["usd"], by_day[d]["tokens"], by_day[d]["messages"]))
-    months = defaultdict(lambda: {"tokens": 0, "usd": 0.0})
+    busiest = max(days, key=lambda d: rank(by_day[d]))
+    months = defaultdict(lambda: {"tokens": 0, "usd": 0.0, "hours": 0.0})
     for d in days:
-        months[d.strftime("%Y-%m")]["tokens"] += by_day[d]["tokens"]
-        months[d.strftime("%Y-%m")]["usd"] += by_day[d]["usd"]
+        for k in ("tokens", "usd", "hours"):
+            months[d.strftime("%Y-%m")][k] += by_day[d][k]
 
     fed = tokens["input"] + tokens["cache_read"] + tokens["cache_write"]
     session_min = sum(s["active_min"] for s in sessions)     # overlaps count once per session here
@@ -165,9 +194,8 @@ def build(sc: Scan, prices: dict, since: date | None = None, until: date | None 
         "api_usd": usd_total,
     }
 
-    total_tokens = sum(tokens.values())
     pace = {
-        "usd_per_active_day": usd_total / max(1, len(days)),
+        "usd_per_active_day": usd_total / max(1, len(worked) - len(uncounted) if partial else len(days)),
         "tokens_per_prompt": total_tokens / max(1, n_prompts),
         "prompts_per_active_day": n_prompts / max(1, len(days)),
         "tool_calls_per_prompt": signals["tool_calls_per_prompt"],
@@ -181,6 +209,9 @@ def build(sc: Scan, prices: dict, since: date | None = None, until: date | None 
         "cache_saved_usd": max(0.0, saved_total),
         "cache_hit_rate": signals["cache_hit_rate"],
         "unpriced": dict(unpriced),
+        "measure": measure,
+        "uncounted_days": {"days": len(uncounted), "of": len(worked), "start": uncounted[0], "end": uncounted[-1]}
+        if partial else None,
         "messages": len(msgs),
         "prompts": n_prompts,
         "tool_calls": sum(tools.values()),
@@ -198,7 +229,7 @@ def build(sc: Scan, prices: dict, since: date | None = None, until: date | None 
         "daily": [{"day": d, **by_day[d]} for d in days],
         "months": [{"month": k, **v} for k, v in sorted(months.items())],
         "models": sorted(({"model": k, **v} for k, v in by_model.items()),
-                         key=lambda x: (x["usd"], x["tokens"]), reverse=True),
+                         key=lambda x: (x["usd"], x["tokens"], x["messages"]), reverse=True),
         "projects": top_projects,
         "project_count": len(projects),
         "tools": tools.most_common(8),

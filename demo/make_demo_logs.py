@@ -5,14 +5,17 @@ Used for the screenshot and the video in the README, so that no real usage is pu
     python demo/make_demo_logs.py demo/fake-antigravity
     python -m antigravity_wrapped --antigravity-dir demo/fake-antigravity --year 2026
 
+Add --no-tokens-before 2026-07-01 to leave token counts and model names out of the steps before
+that date, as in older transcripts.
+
 The logs mimic the real format, including duplicate step_index entries, CHECKPOINT
 compaction steps, subagent conversations, and conversation_summaries.db metadata.
 """
+import argparse
 import json
 import os
 import random
 import sqlite3
-import sys
 from datetime import date, datetime, timedelta, timezone
 
 R = random.Random(2026)
@@ -121,7 +124,11 @@ def init_db(db_path: str):
     return conn
 
 
-def main(out):
+def without_tokens(entry):
+    return {k: v for k, v in entry.items() if k != "model" and not k.endswith("_tokens")}
+
+
+def main(out, no_tokens_before=date.min):
     os.makedirs(out, exist_ok=True)
     conn = init_db(os.path.join(out, "conversation_summaries.db"))
     day, sid = date(2026, 1, 5), 0
@@ -134,6 +141,8 @@ def main(out):
                 sid += 1
                 cid = f"demo-{sid:04d}-0000-0000-000000000000"
                 project, lines, last_ts = session(day, cid, R.choices(PROJECTS, WEIGHTS)[0])
+                if day < no_tokens_before:
+                    lines = [without_tokens(x) for x in lines]
                 logs_dir = os.path.join(out, "brain", cid, ".system_generated", "logs")
                 os.makedirs(logs_dir, exist_ok=True)
                 with open(os.path.join(logs_dir, "transcript.jsonl"), "w", encoding="utf-8") as fh:
@@ -153,4 +162,8 @@ def main(out):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "fake-antigravity"))
+    ap = argparse.ArgumentParser(description="Write a year of made-up Antigravity logs.")
+    ap.add_argument("out", nargs="?", default=os.path.join(os.path.dirname(__file__), "fake-antigravity"))
+    ap.add_argument("--no-tokens-before", type=date.fromisoformat, default=date.min, metavar="YYYY-MM-DD")
+    a = ap.parse_args()
+    main(a.out, a.no_tokens_before)

@@ -83,7 +83,13 @@ def main(argv=None) -> int:
     print(f"Antigravity Wrapped ({s['period']['start']} to {s['period']['end']})")   # ASCII only: Windows cp1252
     print(f"  Transcripts : {sc.files:,} ({s['messages']:,} model steps)")
     cost_part = f" | {usd(s['api_usd'])} API-equivalent" if s["api_usd"] > 0 else ""
-    print(f"  Tokens      : {big(s['tokens']['total'])}{cost_part} ({s['cache_hit_rate']:.0%} cache hit)")
+    gap = s["uncounted_days"]
+    if s["tokens"]["total"]:
+        print(f"  Tokens      : {big(s['tokens']['total'])}{cost_part} ({s['cache_hit_rate']:.0%} cache hit)")
+        if gap:
+            print(f"                not logged on {gap['days']:,} of {gap['of']:,} days, so charts use active time")
+    else:
+        print("  Tokens      : not in these logs, so charts use active time")
     print(f"  Activity    : {s['active_days']:,} days | {s['prompts']:,} prompts | {s['active_hours']:,.0f}h active | {s['streak']['days']}d streak")
     if s["archetype"]:
         print(f"  Personality : {s['archetype'][0]} ({s['archetype'][1]})")

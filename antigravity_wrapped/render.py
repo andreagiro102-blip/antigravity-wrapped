@@ -44,6 +44,10 @@ def usd(x: float) -> str:
     return f"${x:,.0f}" if x >= 10 or x == 0 else f"${x:,.2f}"
 
 
+def hrs(x: float) -> str:
+    return f"{x:,.0f} h" if x >= 10 or x == 0 else f"{x:.1f} h"
+
+
 def model_name(m: str) -> str:
     base = re.sub(r"-\d{8}$", "", m)
     effort = ""
@@ -144,7 +148,7 @@ def bars(values, labels, w=840, h=220, hot=None, fmt=None, every=1, grid=False, 
 
 def calendar(daily, start, end, key, fmt, busiest, w=840, blocks=1) -> str:
     """One square per day, weeks as columns (Monday on top), shaded by quartile of the active days.
-    `blocks` > 1 stacks the weeks in several rows, so a phone gets bigger squares."""
+    `fmt` describes a day for hover. `blocks` > 1 stacks the weeks in several rows, so a phone gets bigger squares."""
     by = {d["day"]: d for d in daily}
     active = sorted(d[key] for d in daily if d[key] > 0)
     cuts = [active[min(len(active) - 1, int(len(active) * k / 4))] for k in (1, 2, 3)] if active else []
@@ -173,9 +177,10 @@ def calendar(daily, start, end, key, fmt, busiest, w=840, blocks=1) -> str:
                     marks.append((c, f"{d:%b}"))
                 v = by.get(d, {})
                 n = v.get(key, 0)
-                lvl = "hot" if d == busiest else f"h{1 + sum(n > q for q in cuts)}" if n > 0 else "h0"
-                if n > 0:
-                    val = (f'{usd(v["usd"])} · ' if key == "usd" else "") + f'{big(v["tokens"])} tokens'
+                worked = n > 0 or (key == "hours" and v.get("messages"))     # a lone step lasts 0 h
+                lvl = "hot" if d == busiest else f"h{1 + sum(n > q for q in cuts)}" if worked else "h0"
+                if worked:
+                    val = fmt(v)
                     if v.get("prompts"):
                         val += f' · {v["prompts"]} prompt{"s" if v["prompts"] != 1 else ""}'
                 elif v.get("messages"):
@@ -216,6 +221,10 @@ def token_table(t: dict) -> str:
     return ('<table class="ledger">'
             + "".join(f'<tr><th scope="row">{lbl}</th><td>{big(v)}</td><td class="dim">{pct(v / total)}%</td></tr>'
                       for lbl, v in rows) + "</table>")
+
+
+def top_six(count: int, by_what: str) -> str:
+    return f"The top 6 of {count}, by {by_what}." if count > 6 else f"By {by_what}."
 
 
 def span_title(start, end) -> str:
@@ -346,11 +355,20 @@ def year_plot(p: dict, hours, tall=False) -> str:
 def render(s: dict) -> str:
     p, t = s["period"], s["tokens"]
     priced = s["api_usd"] > 0
-    key = "usd" if priced else "tokens"
-    vfmt = usd if priced else big
+    counted, gap = t["total"] > 0, s["uncounted_days"]
+    key = s["measure"]                       # "usd", "tokens" or "hours"
+    vfmt = {"usd": usd, "tokens": big, "hours": hrs}[key]
+    by_what = {"usd": "cost", "tokens": "tokens", "hours": "active time"}[key]
+    nothing = {"tokens": 0, "usd": 0.0, "hours": 0.0, "prompts": 0, "messages": 0}
 
     def amount(x) -> str:        # hover text for anything with tokens (and maybe a cost)
-        return (f'{usd(x["usd"])} · ' if priced else "") + f'{big(x["tokens"])} tokens'
+        out = [hrs(x["hours"])] if key == "hours" else []
+        if x["tokens"]:
+            out += [usd(x["usd"])] if priced else []
+            out.append(f'{big(x["tokens"])} tokens')
+        elif counted:
+            out.append("no token counts")
+        return " · ".join(out)
 
     def plural(n, one, many=None) -> str:
         return f"{n:,} {one if n == 1 else many or one + 's'}"
@@ -361,15 +379,15 @@ def render(s: dict) -> str:
     # timeline: daily bars for short periods, monthly otherwise
     short = (p["end"] - p["start"]).days <= 62
     bd = s["busiest_day"]
-    what = "Cost at API list prices" if priced else "Tokens"
+    what = {"usd": "Cost at API list prices", "tokens": "Tokens", "hours": "Active hours"}[key]
     if short:
         span = [p["start"] + timedelta(i) for i in range((p["end"] - p["start"]).days + 1)]
         by = {d["day"]: d for d in s["daily"]}
-        rows = [by.get(d, {"tokens": 0, "usd": 0.0, "prompts": 0}) for d in span]
+        rows = [by.get(d, nothing) for d in span]
         vals = [r[key] for r in rows]
         labels, hot, every = [str(d.day) for d in span], span.index(bd["day"]), max(1, len(span) // 12)
         tips = [(f"{d:%a} {short_day(d)}",
-                 amount(r) + (f' · {plural(r["prompts"], "prompt")}' if r["prompts"] else "") if r["tokens"]
+                 amount(r) + (f' · {plural(r["prompts"], "prompt")}' if r["prompts"] else "") if r["messages"]
                  else "no activity") for d, r in zip(span, rows)]
         timeline_title = f"{short_day(bd['day'])} was the biggest day"
         timeline_sub = f"{what}, per day."
@@ -379,12 +397,12 @@ def render(s: dict) -> str:
         y, mo = p["start"].year, p["start"].month
         while (y, mo) <= (p["end"].year, p["end"].month):
             mk = f"{y:04d}-{mo:02d}"
-            all_months.append(by_month.get(mk, {"month": mk, "tokens": 0, "usd": 0.0}))
+            all_months.append(by_month.get(mk, {**nothing, "month": mk}))
             y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1)
         vals = [m[key] for m in all_months]
         firsts = [date(int(m["month"][:4]), int(m["month"][5:]), 1) for m in all_months]
         labels = [f"{d:%b}" for d in firsts]
-        tips = [(f"{d:%B %Y}", amount(m) if m["tokens"] else "no activity")
+        tips = [(f"{d:%B %Y}", amount(m) if m["month"] in by_month else "no activity")
                 for d, m in zip(firsts, all_months)]
         hot, every = vals.index(max(vals)), max(1, math.ceil(len(vals) / 14))
         timeline_title = f"{firsts[hot]:%B}{f' {firsts[hot].year}' if years else ''} was the biggest month"
@@ -398,9 +416,9 @@ def render(s: dict) -> str:
     days_section = ""
     if not short:
         def cal(**kw):
-            return calendar(s["daily"], p["start"], p["end"], key, vfmt, bd["day"], **kw)
+            return calendar(s["daily"], p["start"], p["end"], key, amount, bd["day"], **kw)
         days_section = DAYS_SECTION.format(
-            what="higher the cost" if priced else "more tokens",
+            what={"usd": "higher the cost", "tokens": "more tokens", "hours": "longer you worked"}[key],
             busiest=esc(when(bd["day"])),
             cal=cal(w=1030, blocks=max(1, math.ceil((p["end"] - p["start"]).days / 380)))
             .replace('class="cal', 'class="wide cal', 1)
@@ -413,21 +431,31 @@ def render(s: dict) -> str:
     week_svg = bars(wd, [d[:3] for d in DAYS], w=460, h=210, hot=peak_wd,
                     tips=[(FULL_DAYS[i], plural(wd[i], "prompt")) for i in range(7)])
 
-    total_model = sum(m[key] for m in s["models"]) or 1
-    top_model = max((m[key] for m in s["models"]), default=0) or 1
+    mkey = "usd" if priced else "tokens" if counted else "messages"
+    by_model = {"usd": "cost", "tokens": "tokens", "messages": "model steps"}[mkey]
+    if gap and counted:
+        by_model += ", from the days with token counts"
+    total_model = sum(m[mkey] for m in s["models"]) or 1
+    top_model = max((m[mkey] for m in s["models"]), default=0) or 1
+
+    def model_amount(m) -> str:
+        if m["model"] in s["unpriced"]:
+            return f'{big(m["tokens"])} tokens, no price · '
+        return (f'{usd(m["usd"])} · ' if priced else "") + (f'{big(m["tokens"])} tokens · ' if counted else "")
+
     models = meter_rows((model_name(m["model"]),
+                         f'{m["messages"]:,}' if not counted else
                          big(m["tokens"]) + " tokens" if not priced or m["model"] in s["unpriced"] else usd(m["usd"]),
-                         m[key] / top_model,
+                         m[mkey] / top_model,
                          f'{big(m["tokens"])} tokens' if priced and m["model"] not in s["unpriced"] else "",
-                         (amount(m) if m["model"] not in s["unpriced"] else f'{big(m["tokens"])} tokens, no price')
-                         + f' · {plural(m["messages"], "step")}'
-                         + f' · {m[key] / total_model:.0%} of the {"cost" if priced else "total"}')
+                         model_amount(m) + plural(m["messages"], "step")
+                         + f' · {m[mkey] / total_model:.0%} of the {"cost" if priced else "total"}')
                         for m in s["models"][:6])
     top_p = s["projects"][0][key] if s["projects"] else 1
     projects = meter_rows((x["name"],
-                           big(x["tokens"]) + " tokens" if priced and x["usd"] == 0 and x["tokens"] > 0 else vfmt(x[key]),
+                           big(x["tokens"]) + " tokens" if key == "usd" and x["usd"] == 0 and x["tokens"] > 0 else vfmt(x[key]),
                            x[key] / (top_p or 1), "",
-                           (f'{big(x["tokens"])} tokens, no price' if priced and x["usd"] == 0 and x["tokens"] > 0 else amount(x))
+                           (f'{big(x["tokens"])} tokens, no price' if key == "usd" and x["usd"] == 0 and x["tokens"] > 0 else amount(x))
                            + f' · {plural(x["sessions"], "session")}') for x in s["projects"])
     top_t = s["tools"][0][1] if s["tools"] else 1
     tools = meter_rows((name, f"{n:,}", n / top_t, "",
@@ -455,19 +483,30 @@ def render(s: dict) -> str:
         parallel = [("In parallel", f"{n:,.0f} h" if n >= 1 else f"{n * 60:.0f} min",
                      f'up to {s["parallel_peak"]} at once')]
     ledger = [("Active days", f'{s["active_days"]:,}', f'of {(p["end"] - p["start"]).days + 1:,}'),
-              ("Active time", f'{s["active_hours"]:,.0f} h', "pauses left out"),
+              *([("Active time", f'{s["active_hours"]:,.0f} h', "pauses left out")] if counted else []),
               *parallel,
               ("Sessions", f'{s["sessions"]:,}', f'{pace["avg_session_min"]:.0f} min on average'),
               ("Prompts you typed", f'{s["prompts"]:,}', f'{pace["prompts_per_active_day"]:.0f} per active day'),
               ("Tool calls", f'{s["tool_calls"]:,}', f'{pace["tool_calls_per_prompt"]:.1f} per prompt'),
               ("Longest streak", plural(s["streak"]["days"], "day"), f'ended {when(s["streak"]["end"])}'),
-              ("Busiest day", when(bd["day"]), usd(bd["usd"]) if priced else f'{big(bd["tokens"])} tokens')]
+              ("Busiest day", when(bd["day"]), vfmt(bd[key]) + (" tokens" if key == "tokens" else ""))]
     ledger_html = "".join(f'<tr><th scope="row">{a}</th><td>{esc(b)}</td><td class="dim">{esc(c)}</td></tr>'
                           for a, b, c in ledger)
     cost = ""
     if priced:
         cost = (f'<p class="num second">{usd(s["api_usd"])}</p><p class="what">what the same tokens would cost at API '
-                f'list prices, about {usd(pace["usd_per_active_day"])} per active day</p>')
+                f'list prices, about {usd(pace["usd_per_active_day"])} per {"day with counts" if gap else "active day"}</p>')
+    tokens_label = "tokens logged" if gap else "tokens"
+    lead, lead_what = (big(t["total"]), tokens_label) if counted else \
+        (f'{s["active_hours"]:,.0f}', "active hours, pauses left out")
+    gap_note = ""
+    if gap and counted:
+        gap_note = (f'<p class="note">The logs have no token counts for {gap["days"]:,} of the {gap["of"]:,} days, between '
+                    f'{when(gap["start"])} and {when(gap["end"])}. Those days are missing from the '
+                    f'{"totals" if priced else "total"} above, so months, days and projects are compared by active time.</p>')
+    elif gap:
+        gap_note = ('<p class="note">These logs have no token counts, so there is no token total or cost. '
+                    'Months, days and projects are compared by active time.</p>')
 
     unpriced = ""
     if s["unpriced"]:
@@ -487,7 +526,8 @@ def render(s: dict) -> str:
         "period": period,
         "headline": headline,
         "why": why + "." if why else "",
-        "tokens": big(t["total"]),
+        "tokens": big(t["total"]) if counted else "",
+        "tokensLabel": tokens_label,
         "apiUsd": usd(s["api_usd"]) if priced else "",
         "cacheHit": f"{s['cache_hit_rate']:.0%}",
         "activeDays": f"{s['active_days']:,}",
@@ -504,6 +544,20 @@ def render(s: dict) -> str:
     }
     card_json = json.dumps(card_data, ensure_ascii=True, separators=(",", ":")).replace("</", "<\\/")
 
+    week = (f'<section><h2>Most prompts on {FULL_DAYS[peak_wd]}s</h2><p class="sub">Prompts by weekday.</p>'
+            f'{week_svg}</section>')
+    projects = (f'<section><h2>Projects</h2><p class="sub">'
+                f'{top_six(s["project_count"], by_what)}</p>{projects}</section>')
+    tools = f'<section><h2>Tools</h2><p class="sub">By number of calls.</p>{tools}</section>'
+    models = (f'<section{" class=models" if priced else ""}><h2>Models</h2><p class="sub">{top_six(len(s["models"]), by_model)}</p>'
+              f'{models}</section>') if models else ""
+    if counted:
+        where = (f'<section><h2>Where the tokens went</h2><p class="sub">Share of all tokens.</p>{token_table(t)}'
+                 f'<p class="note">{cache_line}</p>{unpriced}</section>')
+        details = f'<div class="two">{week}{where}</div>{models}<div class="two">{projects}{tools}</div>'
+    else:                                    # no token table, so the projects move up beside the weekdays
+        details = f'<div class="two">{week}{projects}</div>{models}{tools}'
+
     return TEMPLATE.format(
         fonts=font_faces(),
         css=CSS,
@@ -515,26 +569,17 @@ def render(s: dict) -> str:
         period=esc(period),
         plot=year_plot(plot, hp) + year_plot(plot, hp, tall=True),
         caption=caption,
-        tokens=big(t["total"]),
+        lead=lead,
+        lead_what=lead_what,
         cost=cost,
+        gap_note=gap_note,
         ledger=ledger_html,
         timeline_title=timeline_title,
         timeline_sub=timeline_sub,
         timeline=timeline,
         days=days_section,
-        week_svg=week_svg,
-        peak_day=FULL_DAYS[peak_wd],
-        token_table=token_table(t),
-        cache_line=cache_line,
-        unpriced=unpriced,
-        models=models,
-        model_note=f'The top 6 of {len(s["models"])}, by {"cost" if priced else "tokens"}.' if len(s["models"]) > 6
-        else f'By {"cost" if priced else "tokens"}.',
-        projects=projects,
-        project_note=f'The top 6 of {s["project_count"]}, by {"cost" if priced else "tokens"}.' if s["project_count"] > 6
-        else f'By {"cost" if priced else "tokens"}.',
-        tools=tools,
-        prices_updated=PRICES_UPDATED,
+        details=details,
+        prices=f"Costs use API list prices from {PRICES_UPDATED};\nsubscriptions are billed differently. " if counted else "",
     )
 
 
@@ -600,6 +645,7 @@ button:focus-visible{outline:2px solid var(--hot);outline-offset:4px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:88px 72px;margin-top:88px}
 .two>section{margin:0;min-width:0}
 .note{color:var(--mute);margin-top:14px}
+.totals .note{max-width:48ch}
 .warn{margin-top:14px;padding-left:12px;border-left:3px solid var(--hot);overflow-wrap:anywhere}
 .mrow{display:grid;grid-template-columns:minmax(0,200px) 1fr auto;align-items:center;gap:0 16px;padding:7px 0}
 .models .mrow{grid-template-columns:minmax(0,230px) 1fr 74px 118px}
@@ -673,7 +719,7 @@ TEMPLATE = """<!doctype html>
 </header>
 
 <section class="totals">
-  <div><p class="num">{tokens}</p><p class="what">tokens</p>{cost}</div>
+  <div><p class="num">{lead}</p><p class="what">{lead_what}</p>{cost}{gap_note}</div>
   <table class="ledger">{ledger}</table>
 </section>
 
@@ -684,20 +730,9 @@ TEMPLATE = """<!doctype html>
   {days}
 </section>
 
-<div class="two">
-  <section><h2>Most prompts on {peak_day}s</h2><p class="sub">Prompts by weekday.</p>{week_svg}</section>
-  <section><h2>Where the tokens went</h2><p class="sub">Share of all tokens.</p>{token_table}<p class="note">{cache_line}</p>{unpriced}</section>
-</div>
+{details}
 
-<section class="models"><h2>Models</h2><p class="sub">{model_note}</p>{models}</section>
-
-<div class="two">
-  <section><h2>Projects</h2><p class="sub">{project_note}</p>{projects}</section>
-  <section><h2>Tools</h2><p class="sub">By number of calls.</p>{tools}</section>
-</div>
-
-<footer>Made on this computer from <code>~/.gemini/antigravity</code>. Costs use API list prices from {prices_updated};
-subscriptions are billed differently. Unofficial, not affiliated with Google.</footer>
+<footer>Made on this computer from <code>~/.gemini/antigravity</code>. {prices}Unofficial, not affiliated with Google.</footer>
 </main>
 
 <dialog id="share-modal" aria-labelledby="share-title">
@@ -821,9 +856,10 @@ SCRIPT = """
       });
     });
 
-    var facts = [[data.tokens, "tokens"]];
+    var facts = data.tokens ? [[data.tokens, data.tokensLabel]] : [];
     if (data.apiUsd) facts.push([data.apiUsd, "at API list prices"]);
     facts.push([data.activeDays, "active days"], [data.activeHours, "active hours"]);
+    if (!data.tokens) facts.push([data.prompts, "prompts"]);
     var fy = tall ? H - 218 : H - 62, fx = pad;
     facts.forEach(function (f, i) {
       if (tall) { fx = pad + (i % 2) * (W - pad * 2) / 2; if (i === 2) fy += 104; }
@@ -872,10 +908,10 @@ SCRIPT = """
     var txt = [
       data.brand + " " + data.year + " (" + data.period + ")",
       data.headline + (data.why ? ": " + data.why : ""),
-      data.tokens + " tokens" + (data.apiUsd ? ", " + data.apiUsd + " at API list prices" : "") + ", " + data.cacheHit + " of input from cache",
+      data.tokens && data.tokens + " " + data.tokensLabel + (data.apiUsd ? ", " + data.apiUsd + " at API list prices" : "") + ", " + data.cacheHit + " of input from cache",
       data.activeDays + " active days, " + data.prompts + " prompts, " + data.activeHours + " active hours, longest streak " + data.streak + " days",
       data.repoUrl,
-    ].join("\\n");
+    ].filter(Boolean).join("\\n");
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(txt).then(function () {
         copyBtn.textContent = "Copied";

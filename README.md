@@ -68,13 +68,14 @@ Google Antigravity stores per-conversation JSONL transcripts under
 `~/.gemini/antigravity/brain/<conversation-id>/.system_generated/logs/transcript.jsonl`
 and workspace/subagent metadata in `~/.gemini/antigravity/conversation_summaries.db`.
 
-Antigravity Wrapped handles the quirks of that format cleanly:
+The parts of that format that need care:
 
 - **Deduplicates steps** by `(conversation_id, step_index)` so resumed or re-serialized transcript lines are never double-counted
 - **Attributes `CHECKPOINT` steps** (context compaction, which logs token usage without a `model` field) to the conversation's active model
 - **Counts only explicit prompts** (`USER_INPUT` with `source == "USER_EXPLICIT"`), excluding system messages, ephemeral messages, and history injections
 - **Detects subagents & swarm workers** from `conversation_summaries.db` (`parent_conversation_id`, `nesting_depth`, `agent_name`) to compute your subagent share and *The Swarm Commander* trait
 - Measures active hours by the clock: pauses over 15 minutes are left out, and an hour with six agents running side by side counts as one hour. The "In parallel" row shows how long two or more sessions overlapped
+- Works with older transcripts that have no token counts. If more than a tenth of your active days lack them, months, days and projects are compared by active time instead of cost, and the page says which dates are affected ([example](assets/report-missing-tokens.png)). With no counts at all, the page leads with active hours
 - **Prices Gemini and Claude models accurately** (including Antigravity effort suffixes like `-low`, `-medium`, `-high`, `-xhigh` and `claude-haiku-5-5` long-context tiers) and **never guesses a price**: an unknown model is shown as *unpriced*, with its tokens still counted
 
 The cost is an **API-equivalent** figure showing what the same token volume would cost at standard API list prices.
@@ -92,7 +93,7 @@ The cost is an **API-equivalent** figure showing what the same token volume woul
 Yes. It uses only the Python 3.9+ standard library and handles Windows, macOS, and Linux paths out of the box.
 
 **How do I try it without my own Antigravity logs?**
-Open the [interactive live demo](https://andreagiro102-blip.github.io/antigravity-wrapped/demo.html) in your browser, or run locally on synthetic logs:
+Open the [interactive live demo](https://andreagiro102-blip.github.io/antigravity-wrapped/demo.html) in your browser, or run it on synthetic logs (`--no-tokens-before 2026-07-01` on the first command imitates older transcripts):
 
 ```bash
 python demo/make_demo_logs.py demo/fake-antigravity
@@ -103,8 +104,6 @@ python -m antigravity_wrapped --antigravity-dir demo/fake-antigravity --year 202
 There is a sister project for `~/.claude/projects`: [Claude Code Wrapped](https://github.com/andreagiro102-blip/claude-wrapped).
 
 ## Development
-
-No dependencies, Python standard library only.
 
 ```bash
 git clone https://github.com/andreagiro102-blip/antigravity-wrapped

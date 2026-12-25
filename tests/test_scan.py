@@ -304,6 +304,57 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(minutes, [10, 0])
         self.assertTrue(all(x["longest"] for x in s["stretches"]))
 
+    def write_spring(self, april_has_tokens):
+        """An hour in April, two hours in May 2027; token counts only where asked, never in May."""
+        def steps(month, count, tokens):
+            out = [planner_step(i, f"2027-{month}-10T{10 + i // 6}:{i % 6}0:00Z") for i in range(count)]
+            return out if tokens else [{k: v for k, v in x.items() if not k.endswith("_tokens")} for x in out]
+        self.write_conv("conv-april", steps("04", 7, april_has_tokens))
+        self.write_conv("conv-may", steps("05", 13, False))
+        self.write_conv("conv-july", steps("07", 2, april_has_tokens))
+        return build(scan(self.tmp.name), load_prices(), since=date(2027, 1, 1))
+
+    def test_logs_without_token_counts_are_measured_by_active_time(self):
+        s = self.write_spring(april_has_tokens=False)
+        self.assertEqual(s["measure"], "hours")
+        self.assertEqual(s["busiest_day"]["day"], date(2027, 5, 10))
+        self.assertAlmostEqual(s["projects"][0]["hours"], 3 + 1 / 6)
+        self.assertEqual([(m["model"], m["messages"]) for m in s["models"]], [("gemini-4-neon-high", 22)])
+        page = render(s)
+        self.assertIn("May was the biggest month", page)
+        self.assertIn('data-t="May 2027" data-v="2.0 h"', page)
+        self.assertIn("These logs have no token counts", page)
+        self.assertNotIn('<p class="num">0</p>', page)
+        self.assertNotIn("Where the tokens went", page)
+
+    def test_months_without_token_counts_do_not_look_idle(self):
+        s = self.write_spring(april_has_tokens=True)
+        self.assertEqual((s["uncounted_days"]["days"], s["uncounted_days"]["of"]), (1, 3))
+        page = render(s)
+        self.assertIn("May was the biggest month", page)        # by tokens it would be April
+        self.assertIn('data-v="2.0 h · no token counts"', page)
+        self.assertIn('data-t="June 2027" data-v="no activity"', page)
+        self.assertIn("1 of the 3 days", page)
+        self.assertAlmostEqual(s["pace"]["usd_per_active_day"], s["api_usd"] / 2)
+
+    def test_a_few_days_without_counts_keep_the_cost_charts(self):
+        for n in range(1, 11):
+            self.write_conv(f"conv-d{n}", [planner_step(0, f"2027-01-{n:02d}T12:00:00Z", inp=0 if n == 1 else 100,
+                                                        out=0 if n == 1 else 200, cr=0)])
+        s = build(scan(self.tmp.name), load_prices(), since=date(2027, 1, 1))
+        self.assertEqual((s["measure"], s["uncounted_days"]), ("usd", None))
+
+    def test_malformed_token_count_does_not_crash(self):
+        self.write_conv("conv-odd", [{**planner_step(0, "2027-01-01T12:00:00Z"), "input_tokens": "n/a"}])
+        s = build(scan(self.tmp.name), load_prices(), since=date(2027, 1, 1))
+        self.assertEqual((s["tokens"]["input"], s["tokens"]["output"]), (0, 200))
+
+    def test_time_past_midnight_counts_towards_both_days(self):
+        from datetime import datetime
+        from antigravity_wrapped.stats import _clock_time, _split_at_midnight
+        parts = _split_at_midnight([{"start": datetime(2027, 1, 1, 23, 30), "end": datetime(2027, 1, 2, 1, 0)}])
+        self.assertEqual({d.day: _clock_time(p)[0] for d, p in parts.items()}, {1: .5, 2: 1})
+
     def test_agents_side_by_side_do_not_multiply_active_hours(self):
         def every_ten_minutes(first_hour):
             return [planner_step(i, f"2026-05-11T{first_hour + i // 6:02d}:{i % 6}0:00Z") for i in range(13)]

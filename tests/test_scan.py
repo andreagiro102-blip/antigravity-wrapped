@@ -226,7 +226,7 @@ class ScanTest(unittest.TestCase):
         self.assertIn("pace", s)
         html = render(s)
         self.assertIn('id="share-modal"', html)
-        self.assertIn('class="btn icon theme-btn"', html)
+        self.assertIn('class="theme-btn"', html)
         marker = '<script id="wrapped-data" type="application/json">'
         start = html.index(marker) + len(marker)
         end = html.index("</script>", start)
@@ -280,6 +280,41 @@ class ScanTest(unittest.TestCase):
         out_html = os.path.join(self.tmp.name, "nested", "out.html")
         self.assertEqual(main(["--antigravity-dir", self.tmp.name, "-o", out_html, "--no-open"]), 0)
         self.assertTrue(os.path.isfile(out_html))
+
+    def test_year_plot_cuts_days_at_six_in_the_morning(self):
+        from datetime import datetime
+        from antigravity_wrapped.render import plot_marks
+        at = lambda *a: datetime(2026, 5, *a)
+        p = plot_marks([
+            {"start": at(5, 1, 0), "end": at(5, 1, 30), "longest": True},     # 01:00 belongs to May 4
+            {"start": at(5, 5, 50), "end": at(5, 6, 20), "longest": False},   # runs over the 06:00 edge
+        ], date(2026, 5, 5), date(2026, 5, 5))
+        self.assertEqual(p["first"], date(2026, 5, 4))
+        self.assertEqual(p["cols"], 2)
+        self.assertEqual(p["marks"], [[0, 19 * 60, 30, 1], [0, 23 * 60 + 50, 10, 0], [1, 0, 20, 0]])
+
+    def test_stretches_split_at_long_pauses(self):
+        self.write_conv("conv-pause", [
+            planner_step(0, "2026-05-09T10:00:00Z"),
+            planner_step(1, "2026-05-09T10:10:00Z"),
+            planner_step(2, "2026-05-09T10:40:00Z"),
+        ])
+        s = build(scan(self.tmp.name), load_prices(), since=date(2026, 5, 9))
+        minutes = [(x["end"] - x["start"]).total_seconds() / 60 for x in s["stretches"]]
+        self.assertEqual(minutes, [10, 0])
+        self.assertTrue(all(x["longest"] for x in s["stretches"]))
+
+    def test_report_leads_with_personality_and_plots_every_stretch(self):
+        s = build(scan(self.tmp.name), load_prices())
+        page = render(s)
+        self.assertIn(f"<h1>{s['archetype'][0]}</h1>", page)
+        self.assertEqual(page.count('class="plot '), 2)      # one drawing for desktop, one for phones
+        self.assertIn("May 4, 2026</span>", page)            # one active day is not "May 4 to May 4"
+
+    def test_dates_name_the_year_when_there_is_more_than_one(self):
+        self.write_conv("conv-old", [planner_step(0, "2025-03-10T10:00:00Z")])
+        page = render(build(scan(self.tmp.name), load_prices()))
+        self.assertIn("Mar 10, 2025 to May 4, 2026", page)
 
 
 if __name__ == "__main__":

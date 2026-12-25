@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "antigravity-wrapped"
 authors = [{name = "Andrea"}]
 dynamic = ["version"]
-description = "Antigravity Wrapped — Spotify Wrapped for Google Antigravity. Tokens, API-equivalent cost, models, calendar heatmap, share card & PDF from local logs."
+description = "Turns your local Google Antigravity logs into a one-page year in review with a share card and PDF."
 readme = "README.md"
 requires-python = ">=3.9"
 license = {text = "MIT"}

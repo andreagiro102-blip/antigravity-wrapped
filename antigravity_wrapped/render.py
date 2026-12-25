@@ -7,7 +7,7 @@ import json
 import math
 import os
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from .pricing import PRICES_UPDATED
 
@@ -20,9 +20,9 @@ WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight",
          "Ten", "Eleven", "Twelve"]
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
 FONTS = (  # (family, file, weight range) - latin subsets, SIL OFL 1.1 (see fonts/OFL.txt)
-    ("Fraunces", "Fraunces-600.woff2", "600"),
-    ("Inter", "Inter.woff2", "400 600"),
-    ("JetBrains Mono", "JetBrainsMono-500.woff2", "500"),
+    ("Barlow", "Barlow-400.woff2", "400"),
+    ("Barlow", "Barlow-600.woff2", "600"),
+    ("Barlow Condensed", "BarlowCondensed-600.woff2", "600"),
 )
 
 _EFFORT_LABELS = {"minimal": "Min", "low": "Low", "medium": "Med", "high": "High", "xhigh": "XHigh"}
@@ -93,13 +93,6 @@ def nice_step(mx: float, lines: int = 4) -> float:
     return next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw)
 
 
-def bar_path(x: float, y: float, w: float, h: float, r: float) -> str:
-    """A bar with rounded top corners and a flat base."""
-    r = min(r, w / 2, h)
-    return (f"M{x:.1f},{y + h:.1f}V{y + r:.1f}Q{x:.1f},{y:.1f} {x + r:.1f},{y:.1f}H{x + w - r:.1f}"
-            f"Q{x + w:.1f},{y:.1f} {x + w:.1f},{y + r:.1f}V{y + h:.1f}Z")
-
-
 def tip(title: str, value: str) -> str:
     """Hover data, shown by the tooltip script (title on top, numbers below)."""
     return f' data-t="{esc(title)}" data-v="{esc(value)}"'
@@ -127,7 +120,7 @@ def bars(values, labels, w=840, h=220, hot=None, fmt=None, every=1, grid=False, 
         while k * step <= mx + 1e-9:
             gy = y(k * step)
             out.append(f'<line x1="{left}" x2="{w}" y1="{gy:.1f}" y2="{gy:.1f}" class="grid"/>'
-                       f'<text x="{left - 8}" y="{gy + 3.5:.1f}" class="ax" text-anchor="end">{esc(fmt(k * step))}</text>')
+                       f'<text x="{left - 8}" y="{gy + 3.5:.1f}" class="ax y">{esc(fmt(k * step))}</text>')
             k += 1
     else:
         out.append(f'<line x1="0" x2="{w}" y1="{y(0):.1f}" y2="{y(0):.1f}" class="grid"/>')
@@ -137,7 +130,7 @@ def bars(values, labels, w=840, h=220, hot=None, fmt=None, every=1, grid=False, 
         g = [f'<rect x="{x:.1f}" y="0" width="{bw:.1f}" height="{h}" class="hit"/>']
         if v:
             bh = max(y(0) - y(v), 1.5)
-            g.append(f'<path d="{bar_path(x + bw * .16, y(0) - bh, bw * .68, bh, min(4, bw * .2))}" '
+            g.append(f'<rect x="{x + bw * .12:.1f}" y="{y(0) - bh:.1f}" width="{bw * .76:.1f}" height="{bh:.1f}" '
                      f'class="{"bar hot" if i == hot else "bar"}"/>')
         if i == hot:
             g.append(f'<text x="{x + bw / 2:.1f}" y="{y(v) - 7:.1f}" class="val">{esc(fmt(v))}</text>')
@@ -158,9 +151,9 @@ def calendar(daily, start, end, key, fmt, busiest, w=840, blocks=1) -> str:
     first = start - timedelta(start.weekday())
     weeks = (end - first).days // 7 + 1
     per = math.ceil(weeks / blocks)
-    left, head = 30, 18
-    pitch = min(18.0, (w - left) / per)
-    cell, block_h = pitch * .8, head + 7 * pitch + 10
+    left, head = 48, 18
+    pitch = min(22.0, (w - left) / per)
+    cell, block_h = pitch * .86, head + 7 * pitch + 10
     out = []
     for b in range(blocks):
         oy = b * block_h
@@ -190,7 +183,7 @@ def calendar(daily, start, end, key, fmt, busiest, w=840, blocks=1) -> str:
                 else:
                     val = "no activity"
                 out.append(f'<rect x="{left + c * pitch:.1f}" y="{oy + head + r * pitch:.1f}" width="{cell:.1f}" '
-                           f'height="{cell:.1f}" rx="{cell * .22:.1f}" class="d {lvl}"'
+                           f'height="{cell:.1f}" class="d {lvl}"'
                            f'{tip(f"{d:%a} " + day(d), val)}/>')
         marks = [m for i, m in enumerate(marks) if i + 1 >= len(marks) or marks[i + 1][0] - m[0] >= 3]
         out += [f'<text x="{left + c * pitch:.1f}" y="{oy + 11}" class="ax" text-anchor="start">{m}</text>'
@@ -202,14 +195,13 @@ def calendar(daily, start, end, key, fmt, busiest, w=840, blocks=1) -> str:
 
 
 def meter_rows(rows) -> str:
-    """rows: (label, value text, share 0-1, optional secondary text, optional hover text)."""
+    """rows: (label, value text, share of the longest bar 0-1, secondary text, hover text)."""
     out = []
-    for lbl, val, share, *extra in rows:
-        sec = f'<span class="mt">{esc(extra[0])}</span>' if extra and extra[0] else ""
-        hover = tip(lbl, extra[1]) if len(extra) > 1 and extra[1] else ""
-        out.append(f'<div class="mrow{" has-mt" if sec else ""}"{hover}><span class="mn">{esc(lbl)}</span>'
-                   f'<span class="mbar"><i style="width:{max(share, .015) * 100:.1f}%"></i></span>'
-                   f'<span class="mv">{esc(val)}</span>{sec}</div>')
+    for lbl, val, share, sec, hover in rows:
+        out.append(f'<div class="mrow"{tip(lbl, hover)}><span class="mn">{esc(lbl)}</span>'
+                   f'<span class="mbar"><i style="width:{max(share, .005) * 100:.1f}%"></i></span>'
+                   f'<span class="mv">{esc(val)}</span>'
+                   + (f'<span class="mt">{esc(sec)}</span>' if sec else "") + '</div>')
     return "".join(out)
 
 
@@ -217,31 +209,138 @@ def pct(x: float) -> str:
     return "&lt;0.1" if 0 < x < .001 else f"{x * 100:.1f}"
 
 
-def mix_bar(t: dict) -> str:
-    """Token composition as one segmented bar plus legend."""
+def token_table(t: dict) -> str:
     total = t["total"] or 1
-    parts = [
-        ("Cache read", t["cache_read"], "c1"),
-        ("Cache write", t.get("cache_write", 0), "c2"),
-        ("Output", t["output"], "c3"),
-        ("Input", t["input"], "c4"),
-    ]
-    segs = "".join(f'<i class="{c}" style="width:{v / total * 100:.3f}%"'
-                   f'{tip(lbl, f"{v:,} tokens · {html.unescape(pct(v / total))}%")}></i>'
-                   for lbl, v, c in parts if v)
-    leg = "".join(f'<div class="li"><b class="{c}"></b><span>{lbl}</span>'
-                  f'<strong>{big(v)}</strong><em>{pct(v / total)}%</em></div>'
-                  for lbl, v, c in parts)
-    return f'<div class="mix">{segs}</div><div class="leg">{leg}</div>'
+    rows = (("Cache read", t["cache_read"]), ("Input", t["input"]),
+            ("Output", t["output"]), ("Cache write", t.get("cache_write", 0)))
+    return ('<table class="ledger">'
+            + "".join(f'<tr><th scope="row">{lbl}</th><td>{big(v)}</td><td class="dim">{pct(v / total)}%</td></tr>'
+                      for lbl, v in rows) + "</table>")
 
 
 def span_title(start, end) -> str:
-    """'Eleven months' / '23 days' - the cover headline."""
+    """'Eleven months' / '23 days'."""
     days = (end - start).days + 1
     if days < 45:
         return f"{WORDS[days] if days < len(WORDS) else days} day{'s' if days != 1 else ''}"
     months = (end.year - start.year) * 12 + end.month - start.month + 1
     return f"{WORDS[months] if months < len(WORDS) else months} months"
+
+
+DAY_STARTS = 6        # the plot's day runs 06:00 to 06:00, so a late night stays in one piece
+NIGHT = (16 * 60, 23 * 60)      # 22:00 to 05:00, in minutes after 06:00
+
+
+def plot_marks(stretches, start, end) -> dict:
+    """Place every stretch of work on a (day, minutes after 06:00) grid.
+
+    Returns {"cols": number of days, "first": date of column 0,
+    "marks": [[column, minute, length, is_longest_session]]}. A stretch that runs past 06:00 is
+    cut there and continues at the top of the next day."""
+    cut = []
+    for s in stretches:
+        a, b = s["start"].replace(tzinfo=None), s["end"].replace(tzinfo=None)
+        while True:
+            col = (a - timedelta(hours=DAY_STARTS)).date()
+            top = datetime(col.year, col.month, col.day, DAY_STARTS)
+            stop = min(b, top + timedelta(days=1))
+            cut.append((col, (a - top).total_seconds() / 60, (stop - a).total_seconds() / 60, s["longest"]))
+            if b <= stop:
+                break
+            a = stop
+    first = min([start] + [c[0] for c in cut])
+    return {"cols": (end - first).days + 1, "first": first,
+            "marks": [[(c - first).days, round(m), max(1, round(n)), int(hot)] for c, m, n, hot in cut]}
+
+
+def plot_ticks(first, cols: int, room: int) -> list:
+    """[(column, label)] for the date axis: days for a short period, months otherwise.
+    At most `room` labels."""
+    dates = [first + timedelta(i) for i in range(cols)]
+    if cols <= 62:
+        return [(i, short_day(d)) for i, d in enumerate(dates)][::math.ceil(cols / room)]
+    months = [(i, d) for i, d in enumerate(dates) if d.day == 1]
+    if first.day <= 15:
+        months.insert(0, (0, first))
+    many = first.year != dates[-1].year
+    ticks = months[::math.ceil(len(months) / room)] if months else [(0, first)]
+    # over several years, the first label of each year is the year itself
+    return [(i, str(d.year) if many and (k == 0 or ticks[k - 1][1].year != d.year) else f"{d:%b}")
+            for k, (i, d) in enumerate(ticks)]
+
+
+def year_plot(p: dict, hours, tall=False) -> str:
+    """Every stretch of work: date on one axis, time of day on the other, prompts per hour in the margin.
+    `tall` runs the dates down the page, for phones."""
+    left, head, gap = (48, 78, 8) if tall else (48, 20, 14)
+    if tall:                                    # time across, dates down
+        time_len, date_len, hist = 300, max(260, min(640, p["cols"] * 1.7)), 52
+        w, h = left + time_len, head + date_len + 4
+    else:                                       # dates across, time down
+        time_len, date_len, hist = 408, 860, 100
+        w, h = left + date_len + gap + hist + 32, head + time_len + 6
+    tx = lambda m: m / 1440 * time_len
+    pitch = date_len / p["cols"]
+
+    def rect(t0, t1, cls):                      # a full-width band between two times
+        if tall:
+            return f'<rect x="{left + tx(t0):.1f}" y="{head}" width="{tx(t1 - t0):.1f}" height="{date_len:.1f}" class="{cls}"/>'
+        return f'<rect x="{left}" y="{head + tx(t0):.1f}" width="{date_len}" height="{tx(t1 - t0):.1f}" class="{cls}"/>'
+
+    out = [rect(*NIGHT, "night")]
+    for k in range(5):
+        m, lbl = k * 360, f"{(DAY_STARTS + 6 * k) % 24:02d}:00"
+        if tall:
+            x = left + tx(m)
+            anchor = "start" if k == 0 else "end" if k == 4 else "middle"
+            out.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{head}" y2="{head + date_len:.1f}" class="grid"/>'
+                       f'<text x="{x:.1f}" y="{head - 7}" class="ax" text-anchor="{anchor}">{lbl}</text>')
+        else:
+            y = head + tx(m)
+            out.append(f'<line x1="{left}" x2="{left + date_len}" y1="{y:.1f}" y2="{y:.1f}" class="grid"/>'
+                       f'<text x="{left - 8}" y="{y + 4:.1f}" class="ax" text-anchor="end">{lbl}</text>')
+    for col, lbl in plot_ticks(p["first"], p["cols"], 12):
+        at = col * pitch
+        if col and at > date_len - (14 if tall else 32):     # no room left for the label
+            continue
+        if tall:
+            out.append(f'<text x="{left - 8}" y="{head + at + 10:.1f}" class="ax" text-anchor="end">{lbl}</text>')
+        else:
+            out.append(f'<text x="{left + at:.1f}" y="12" class="ax">{lbl}</text>')
+    thick = max(1.2, min(pitch, 14))
+    for hot in (0, 1):
+        d = []
+        for col, m, n, is_hot in p["marks"]:
+            if is_hot != hot:
+                continue
+            at, t0, t1 = (col + .5) * pitch, tx(m), max(tx(m + n), tx(m) + 1.5)
+            d.append(f"M{left + t0:.1f} {head + at:.1f}H{left + t1:.1f}" if tall
+                     else f"M{left + at:.1f} {head + t0:.1f}V{head + t1:.1f}")
+        if d:
+            out.append(f'<path d="{"".join(d)}" class="mark{" hot" if hot else ""}" '
+                       f'stroke-width="{thick * (1.6 if hot else 1):.1f}"/>')
+    mx, slot = max(hours) or 1, time_len / 24
+    peak = hours.index(max(hours))
+    for i in range(24):
+        hr = (i + DAY_STARTS) % 24
+        n = hours[hr]
+        size = n / mx * hist
+        cls = "bar hot" if hr == peak else "bar"
+        if tall:
+            x = left + i * slot
+            body = (f'<rect x="{x:.1f}" y="0" width="{slot:.1f}" height="{head - 20}" class="hit"/>'
+                    f'<rect x="{x + 1:.1f}" y="{hist + 2 - size:.1f}" width="{slot - 2:.1f}" height="{size:.1f}" class="{cls}"/>')
+        else:
+            x, y = left + date_len + gap, head + i * slot
+            body = (f'<rect x="{x}" y="{y:.1f}" width="{hist + 32}" height="{slot:.1f}" class="hit"/>'
+                    f'<rect x="{x}" y="{y + 1.5:.1f}" width="{size:.1f}" height="{slot - 3:.1f}" class="{cls}"/>')
+            if hr == peak:
+                body += f'<text x="{x + size + 5:.1f}" y="{y + slot / 2 + 4:.1f}" class="val" text-anchor="start">{n:,}</text>'
+        out.append(f'<g class="b"{tip(f"{hr:02d}:00 to {(hr + 1) % 24:02d}:00", f"{n:,} prompt" + ("" if n == 1 else "s"))}>{body}</g>')
+    if not tall:
+        out.append(f'<text x="{left + date_len + gap}" y="12" class="ax">Prompts per hour</text>')
+    return (f'<svg viewBox="0 0 {w:.0f} {h:.0f}" class="plot {"narrow" if tall else "wide"}" role="img" '
+            f'aria-label="Working sessions by date and time of day">{"".join(out)}</svg>')
 
 
 def render(s: dict) -> str:
@@ -256,19 +355,24 @@ def render(s: dict) -> str:
     def plural(n, one, many=None) -> str:
         return f"{n:,} {one if n == 1 else many or one + 's'}"
 
+    years = p["start"].year != p["end"].year
+    when = day if years else short_day       # name the year only when there is more than one
+
     # timeline: daily bars for short periods, monthly otherwise
     short = (p["end"] - p["start"]).days <= 62
+    bd = s["busiest_day"]
+    what = "Cost at API list prices" if priced else "Tokens"
     if short:
         span = [p["start"] + timedelta(i) for i in range((p["end"] - p["start"]).days + 1)]
         by = {d["day"]: d for d in s["daily"]}
         rows = [by.get(d, {"tokens": 0, "usd": 0.0, "prompts": 0}) for d in span]
         vals = [r[key] for r in rows]
-        labels, hot, every = [str(d.day) for d in span], span.index(s["busiest_day"]["day"]), max(1, len(span) // 12)
+        labels, hot, every = [str(d.day) for d in span], span.index(bd["day"]), max(1, len(span) // 12)
         tips = [(f"{d:%a} {short_day(d)}",
                  amount(r) + (f' · {plural(r["prompts"], "prompt")}' if r["prompts"] else "") if r["tokens"]
                  else "no activity") for d, r in zip(span, rows)]
-        timeline_title = "Day by day"
-        timeline_sub = "per day; the busiest one highlighted."
+        timeline_title = f"{short_day(bd['day'])} was the biggest day"
+        timeline_sub = f"{what}, per day."
     else:
         by_month = {m["month"]: m for m in s["months"]}
         all_months = []
@@ -282,46 +386,46 @@ def render(s: dict) -> str:
         labels = [f"{d:%b}" for d in firsts]
         tips = [(f"{d:%B %Y}", amount(m) if m["tokens"] else "no activity")
                 for d, m in zip(firsts, all_months)]
-        hot, every = vals.index(max(vals)), 1
-        timeline_title = "Month by month"
-        timeline_sub = "per month; the busiest one highlighted."
+        hot, every = vals.index(max(vals)), max(1, math.ceil(len(vals) / 14))
+        timeline_title = f"{firsts[hot]:%B}{f' {firsts[hot].year}' if years else ''} was the biggest month"
+        timeline_sub = f"{what}, per month."
 
-    timeline = (bars(vals, labels, hot=hot, fmt=vfmt, every=every, grid=True, tips=tips)
+    timeline = (bars(vals, labels, w=1030, h=230, hot=hot, fmt=vfmt, every=every, grid=True, tips=tips)
                 .replace('class="chart', 'class="wide chart', 1)
-                + bars(vals, labels, w=420, h=200, hot=hot, fmt=vfmt, every=every * 2, grid=True, tips=tips)
+                + bars(vals, labels, w=360, h=200, hot=hot, fmt=vfmt, every=every * 2, grid=True, tips=tips)
                 .replace('class="chart', 'class="narrow chart', 1))
 
     days_section = ""
     if not short:
         def cal(**kw):
-            return calendar(s["daily"], p["start"], p["end"], key, vfmt, s["busiest_day"]["day"], **kw)
+            return calendar(s["daily"], p["start"], p["end"], key, vfmt, bd["day"], **kw)
         days_section = DAYS_SECTION.format(
-            active=s["active_days"],
-            total=(p["end"] - p["start"]).days + 1,
-            what="cost" if priced else "tokens",
-            cal=cal().replace('class="cal', 'class="wide cal', 1)
-            + cal(w=420, blocks=2).replace('class="cal', 'class="narrow cal', 1))
+            what="higher the cost" if priced else "more tokens",
+            busiest=esc(when(bd["day"])),
+            cal=cal(w=1030, blocks=max(1, math.ceil((p["end"] - p["start"]).days / 380)))
+            .replace('class="cal', 'class="wide cal', 1)
+            + cal(w=360, blocks=max(2, math.ceil((p["end"] - p["start"]).days / 190)))
+            .replace('class="cal', 'class="narrow cal', 1))
 
     hp, wd = s["hours"], s["weekdays"]
     peak_hour = max(range(24), key=lambda h: hp[h])
-    hours_svg = bars(hp, [f"{h:02d}" for h in range(24)], w=480, h=170, hot=peak_hour, every=3,
-                     tips=[(f"{h:02d}:00 – {(h + 1) % 24:02d}:00", plural(hp[h], "prompt")) for h in range(24)])
     peak_wd = max(range(7), key=lambda i: wd[i])
-    week_svg = bars(wd, [d[0] for d in DAYS], w=300, h=170, hot=peak_wd,
+    week_svg = bars(wd, [d[:3] for d in DAYS], w=460, h=210, hot=peak_wd,
                     tips=[(FULL_DAYS[i], plural(wd[i], "prompt")) for i in range(7)])
 
     total_model = sum(m[key] for m in s["models"]) or 1
+    top_model = max((m[key] for m in s["models"]), default=0) or 1
     models = meter_rows((model_name(m["model"]),
-                         big(m["tokens"]) + " tok" if not priced or m["model"] in s["unpriced"] else usd(m["usd"]),
-                         m[key] / total_model,
-                         f'{big(m["tokens"])} tok' if priced and m["model"] not in s["unpriced"] else "",
+                         big(m["tokens"]) + " tokens" if not priced or m["model"] in s["unpriced"] else usd(m["usd"]),
+                         m[key] / top_model,
+                         f'{big(m["tokens"])} tokens' if priced and m["model"] not in s["unpriced"] else "",
                          (amount(m) if m["model"] not in s["unpriced"] else f'{big(m["tokens"])} tokens, no price')
                          + f' · {plural(m["messages"], "step")}'
                          + f' · {m[key] / total_model:.0%} of the {"cost" if priced else "total"}')
                         for m in s["models"][:6])
     top_p = s["projects"][0][key] if s["projects"] else 1
     projects = meter_rows((x["name"],
-                           big(x["tokens"]) + " tok" if priced and x["usd"] == 0 and x["tokens"] > 0 else vfmt(x[key]),
+                           big(x["tokens"]) + " tokens" if priced and x["usd"] == 0 and x["tokens"] > 0 else vfmt(x[key]),
                            x[key] / (top_p or 1), "",
                            (f'{big(x["tokens"])} tokens, no price' if priced and x["usd"] == 0 and x["tokens"] > 0 else amount(x))
                            + f' · {plural(x["sessions"], "session")}') for x in s["projects"])
@@ -330,25 +434,34 @@ def render(s: dict) -> str:
                         f"{plural(n, 'call')} · {n / (s['tool_calls'] or 1):.0%} of all tool calls")
                        for name, n in s["tools"])
 
-    arch = ""
     if s["archetype"]:
-        title, why = s["archetype"]
-        head, _, last = title.rpartition(" ")
-        name = f'{esc(head)} <em>{esc(last)}</em>' if head else f"<em>{esc(last)}</em>"
-        arch = (f'<section class="persona"><p class="kicker">Your Antigravity personality</p>'
-                f'<h2>{name}</h2><p class="sub">{esc(why[:1].upper() + why[1:])}.</p></section>')
+        headline, why = s["archetype"][0], s["archetype"][1][:1].upper() + s["archetype"][1][1:]
+    else:
+        headline, why = span_title(p["start"], p["end"]), ""
 
-    ls, bd = s["longest_session"], s["busiest_day"]
-    facts = [
-        (short_day(bd["day"]), f'busiest day: {big(bd["tokens"])} tokens'
-         + (f', {usd(bd["usd"])}' if priced else "")),
-        (f'{s["streak"]["days"]} day{"s" if s["streak"]["days"] != 1 else ""}', "longest streak in a row"),
-    ]
+    ls, pace = s["longest_session"], s["pace"]
+    caption = "Each mark is a stretch of work, from first to last step, cut at pauses over 15 minutes. "
     if ls:
-        facts.append((f'{ls["active_min"] / 60:.1f} h',
-                      f'longest session, on {ls["project"]} ({short_day(ls["start"])})'))
-    facts_html = "".join(f'<div class="stat"><div class="v">{esc(v)}</div><div class="l">{esc(l)}</div></div>'
-                         for v, l in facts)
+        caption += (f'<span class="key">The longest session</span>, {ls["active_min"] / 60:.1f} hours on '
+                    f'{esc(ls["project"])}, was on {when(ls["start"])}. ')
+    if s["prompts"]:
+        caption += f"You typed the most prompts between {peak_hour:02d}:00 and {(peak_hour + 1) % 24:02d}:00. "
+    caption += ("Each day runs from 06:00 to 06:00, so work after midnight sits with the evening before. "
+                "The band marks 22:00 to 05:00.")
+
+    ledger = [("Active days", f'{s["active_days"]:,}', f'of {(p["end"] - p["start"]).days + 1:,}'),
+              ("Active time", f'{s["active_hours"]:,.0f} h', "pauses left out"),
+              ("Sessions", f'{s["sessions"]:,}', f'{pace["avg_session_min"]:.0f} min on average'),
+              ("Prompts you typed", f'{s["prompts"]:,}', f'{pace["prompts_per_active_day"]:.0f} per active day'),
+              ("Tool calls", f'{s["tool_calls"]:,}', f'{pace["tool_calls_per_prompt"]:.1f} per prompt'),
+              ("Longest streak", plural(s["streak"]["days"], "day"), f'ended {when(s["streak"]["end"])}'),
+              ("Busiest day", when(bd["day"]), usd(bd["usd"]) if priced else f'{big(bd["tokens"])} tokens')]
+    ledger_html = "".join(f'<tr><th scope="row">{a}</th><td>{esc(b)}</td><td class="dim">{esc(c)}</td></tr>'
+                          for a, b, c in ledger)
+    cost = ""
+    if priced:
+        cost = (f'<p class="num second">{usd(s["api_usd"])}</p><p class="what">what the same tokens would cost at API '
+                f'list prices, about {usd(pace["usd_per_active_day"])} per active day</p>')
 
     unpriced = ""
     if s["unpriced"]:
@@ -356,62 +469,34 @@ def render(s: dict) -> str:
         unpriced = (f'<p class="warn">No price known for {esc(names)}: their tokens are counted, '
                     f'their cost is not. Pass <code>--prices</code> to add them.</p>')
 
-    tiles = [(f'{s["active_days"]:,}', "active days"),
-             (f'{s["prompts"]:,}', "prompts you typed"),
-             (f'{s["tool_calls"]:,}', "tool calls by Antigravity (files, shell, web…)"),
-             (f'{s["sessions"]:,}', "sessions"),
-             (f'{s["active_hours"]:,.0f} h', "of active work, pauses left out")]
-    tiles_html = "".join(f'<div class="tile"><div class="v">{v}</div><div class="l">{l}</div></div>'
-                         for v, l in tiles)
-    if priced:
-        tiles_html = (f'<div class="tile hl"><div class="v">{usd(s["api_usd"])}</div>'
-                      f'<div class="l">what this usage would cost at API list prices</div></div>') + tiles_html
+    cache_line = f'{s["cache_hit_rate"]:.0%} of the input came from the prompt cache'
+    cache_line += f', which saved about {usd(s["cache_saved_usd"])}.' if priced else "."
+    cache_line += " Every turn sends the whole conversation again, so cached tokens pile up fast."
 
-    cache_line = f'Prompt caching served <b>{s["cache_hit_rate"]:.0%}</b> of the input'
-    cache_line += (f' and saved about <b>{usd(s["cache_saved_usd"])}</b>.' if priced else ".")
-    cache_line += (" Every turn re-sends the whole conversation, and the server reads it back from"
-                   " the cache at a tenth of the price. That is why tokens run into the billions.")
-
-    pace = s.get("pace") or {}
-    pace_bits = []
-    if priced and pace.get("usd_per_active_day"):
-        pace_bits.append(f'{usd(pace["usd_per_active_day"])}/active day')
-    if pace.get("tool_calls_per_prompt"):
-        pace_bits.append(f'{pace["tool_calls_per_prompt"]:.1f} tool calls/prompt')
-    if pace.get("avg_session_min"):
-        pace_bits.append(f'{pace["avg_session_min"]:.0f} min avg session')
-    pace_line = f'<div class="pace">{" · ".join(pace_bits)}</div>' if pace_bits else ""
-
-    max_v = max(vals) or 1
-    top_model_label = model_name(s["models"][0]["model"]) if s["models"] else ""
+    plot = plot_marks(s["stretches"], p["start"], p["end"])
+    period = day(p["end"]) if p["start"] == p["end"] else f"{when(p['start'])} to {day(p['end'])}"
     card_data = {
         "brand": "Antigravity Wrapped",
-        "kicker": f"ANTIGRAVITY · WRAPPED {p['end'].year}",
         "year": p["end"].year,
-        "period": f"{short_day(p['start'])} → {day(p['end'])}",
+        "period": period,
+        "headline": headline,
+        "why": why + "." if why else "",
         "tokens": big(t["total"]),
         "apiUsd": usd(s["api_usd"]) if priced else "",
-        "cacheSaved": usd(s["cache_saved_usd"]) if priced and s["cache_saved_usd"] > 0 else "",
         "cacheHit": f"{s['cache_hit_rate']:.0%}",
         "activeDays": f"{s['active_days']:,}",
         "prompts": f"{s['prompts']:,}",
-        "toolCalls": f"{s['tool_calls']:,}",
-        "activeHours": f"{s['active_hours']:,.0f}h",
-        "streak": f"{s['streak']['days']}d",
-        "peakHour": f"{peak_hour:02d}:00",
-        "peakDay": FULL_DAYS[peak_wd],
-        "archetype": s["archetype"][0] if s["archetype"] else "",
-        "archetypeWhy": (s["archetype"][1][:1].upper() + s["archetype"][1][1:]) if s["archetype"] else "",
-        "topModel": top_model_label,
-        "bars": [round(v / max_v, 4) for v in vals],
-        "hotIdx": hot,
-        "accentLight": "#3b5bdb",
-        "accentDark": "#6b8afd",
+        "activeHours": f"{s['active_hours']:,.0f}",
+        "streak": f"{s['streak']['days']}",
+        "cols": plot["cols"],
+        "marks": plot["marks"],
+        "ticks": plot_ticks(plot["first"], plot["cols"], 12),
+        "night": NIGHT,
         "fileSlug": f"antigravity-wrapped-{p['end'].year}-card.png",
         "repoUrl": REPO_URL,
         "repoShort": REPO_SHORT,
     }
-    card_json = json.dumps(card_data, ensure_ascii=True).replace("</", "<\\/")
+    card_json = json.dumps(card_data, ensure_ascii=True, separators=(",", ":")).replace("</", "<\\/")
 
     return TEMPLATE.format(
         fonts=font_faces(),
@@ -419,197 +504,143 @@ def render(s: dict) -> str:
         script=SCRIPT,
         card_json=card_json,
         year=p["end"].year,
-        headline=span_title(p["start"], p["end"]),
-        period=f'{esc(short_day(p["start"]))} → {esc(day(p["end"]))}',
-        active_days=s["active_days"],
-        sessions=f'{s["sessions"]:,}',
+        headline=esc(headline),
+        why=f'<p class="why">{esc(why)}.</p>' if why else "",
+        period=esc(period),
+        plot=year_plot(plot, hp) + year_plot(plot, hp, tall=True),
+        caption=caption,
         tokens=big(t["total"]),
-        hit=f'{s["cache_hit_rate"]:.0%}',
-        tiles=tiles_html,
-        pace_line=pace_line,
-        arch=arch,
+        cost=cost,
+        ledger=ledger_html,
         timeline_title=timeline_title,
-        timeline_unit=("API-equivalent cost " if priced else "Tokens ") + timeline_sub,
+        timeline_sub=timeline_sub,
         timeline=timeline,
-        facts=facts_html,
         days=days_section,
-        hours_svg=hours_svg,
-        peak_hour=f"{peak_hour:02d}:00",
         week_svg=week_svg,
-        peak_day=DAYS[peak_wd],
-        mix=mix_bar(t),
+        peak_day=FULL_DAYS[peak_wd],
+        token_table=token_table(t),
         cache_line=cache_line,
         unpriced=unpriced,
-        model_count=len(s["models"]),
         models=models,
+        model_note=f'The top 6 of {len(s["models"])}, by {"cost" if priced else "tokens"}.' if len(s["models"]) > 6
+        else f'By {"cost" if priced else "tokens"}.',
         projects=projects,
-        project_count=s["project_count"],
+        project_note=f'The top 6 of {s["project_count"]}, by {"cost" if priced else "tokens"}.' if s["project_count"] > 6
+        else f'By {"cost" if priced else "tokens"}.',
         tools=tools,
         prices_updated=PRICES_UPDATED,
     )
 
 
-CSS = """
-:root{--ink:#1d1b18;--mute:#6b665e;--line:#e8e4dc;--paper:#fdfcfa;--card:#ffffff;--chip:#f2eee7;--acc:#3b5bdb;--acc-soft:#dbe4ff;
---c1:#2f4858;--c2:#3b5bdb;--c3:#e9b44c;--c4:#8aa39b;
---h0:#efebe4;--h1:#d3dce0;--h2:#9db0ba;--h3:#62808f;--h4:#2f4858;
---serif:Fraunces,Georgia,"Times New Roman",serif;--sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
---mono:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,monospace}
-html[data-theme="dark"]{color-scheme:dark;--ink:#f4f1ea;--mute:#a39d92;--line:#2d2a25;--paper:#141311;--card:#1c1a17;--chip:#25221e;--acc:#6b8afd;--acc-soft:#dbe4ff;
---c1:#7ea3b8;--c2:#6b8afd;--c3:#f0be5b;--c4:#8fb3a8;
---h0:#23201c;--h1:#283842;--h2:#395463;--h3:#557a8f;--h4:#8bb3c9}
-*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+_LIGHT = ("--ink:#14242e;--mute:#53646e;--line:#cdd6da;--paper:#f7f9f9;--night:#e2eaef;--mark:#1c5d8c;--hot:#b3126a;"
+          "--h0:#e4eaec;--h1:#bdd2e0;--h2:#85adc9;--h3:#4681aa;--h4:#1c5d8c")
+
+CSS = ":root{" + _LIGHT + """;
+--text:Barlow,"Segoe UI",system-ui,-apple-system,sans-serif;--big:"Barlow Condensed","Arial Narrow",Barlow,sans-serif}
 html{color-scheme:light}
-body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 var(--sans);-webkit-font-smoothing:antialiased;transition:background .18s,color .18s}
-main{max-width:880px;margin:0 auto;padding:64px 24px 40px}
-section{padding:40px 0;border-top:1px solid var(--line)}
-h1,h2,.v{font-family:var(--serif);font-weight:600;letter-spacing:-.02em}
-h1 em,h2 em{font-style:normal;color:var(--acc)}
-.kicker{margin:0 0 12px;font:500 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
-h2{font-size:30px;line-height:1.12;margin:0 0 6px}
-h3{font:600 13px/1.3 var(--sans);margin:0 0 10px}
-.sub{color:var(--mute);margin:0 0 22px;max-width:62ch}
-.sub b{color:var(--ink);font-weight:600}
-code{font:12.5px var(--mono);background:var(--chip);padding:1px 5px;border-radius:4px}
-/* cover */
-.cover{border-top:none;padding-top:0}
-.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 14px;flex-wrap:wrap}
-.top .kicker{margin:0}
-.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.btn,.pdf{display:inline-flex;align-items:center;gap:7px;font:500 11px/1 var(--mono);letter-spacing:.09em;
-text-transform:uppercase;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:999px;
-padding:8px 13px 8px 11px;cursor:pointer;white-space:nowrap;flex:none;transition:border-color .15s,background .15s,color .15s}
-.btn:hover,.pdf:hover{border-color:var(--ink)}
-.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff}
-.btn.primary:hover{filter:brightness(1.06);border-color:var(--acc)}
-.btn.icon{padding:8px 10px}
-.btn:focus-visible,.pdf:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.btn svg,.pdf svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-/* tooltip */
-.tip{position:fixed;left:0;top:0;z-index:20;pointer-events:none;opacity:0;transition:opacity .12s;
-background:#1d1b18;color:#fff;border:1px solid #35312b;border-radius:9px;padding:8px 11px 8px;white-space:nowrap;
-box-shadow:0 8px 24px #00000038;font:600 13px/1.35 var(--sans);font-variant-numeric:tabular-nums}
-.tip.show{opacity:1}
-.tip b{display:block;font:500 10px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#bdb5a8;margin-bottom:2px}
-h1{font-size:clamp(46px,9vw,76px);line-height:.95;margin:0 0 18px}
-.range{font:13px/1.5 var(--mono);color:var(--mute)}
-.hero{margin-top:56px}
-.hero .v{font-size:clamp(80px,17vw,132px);line-height:.9}
-.hero .l{color:var(--mute);margin-top:10px}
-.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:44px}
-.tile{border:1px solid var(--line);border-radius:14px;padding:16px 18px 15px;background:var(--card)}
-.tile .v{font-size:32px;line-height:1.05}
-.tile .l{font-size:12.5px;line-height:1.4;color:var(--mute);margin-top:7px}
-.tile.hl{background:var(--acc);border-color:var(--acc);color:#fff}
-.tile.hl .l{color:var(--acc-soft)}
-.pace{margin-top:14px;font:12px/1.5 var(--mono);color:var(--mute)}
-/* personality */
-.persona h2{font-size:clamp(40px,7vw,58px);line-height:1;margin:2px 0 12px}
-.persona .sub{font-size:17px;margin:0}
+html[data-theme="dark"]{color-scheme:dark;--ink:#e6edf0;--mute:#9aabb4;--line:#2f414c;--paper:#101c24;--night:#1a2a35;--mark:#74b3dc;--hot:#ff7ab8;
+--h0:#1d2c36;--h1:#294759;--h2:#386b89;--h3:#528fb5;--h4:#8cc6ea}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.5 var(--text);font-variant-numeric:tabular-nums}
+main{max-width:1078px;margin:0 auto;padding:28px 24px 48px}
+section{margin-top:88px}
+h1,h2,.num{font-family:var(--big);font-weight:600;margin:0}
+h1{font-size:clamp(68px,13vw,148px);line-height:.9;letter-spacing:-.015em;text-wrap:balance}
+h2{font-size:34px;line-height:1.1}
+p{margin:0}
+.sub{color:var(--mute);margin:4px 0 20px}
+code{font:.92em Consolas,ui-monospace,monospace;overflow-wrap:anywhere}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:8px 24px;flex-wrap:wrap;margin-bottom:52px}
+.top p{font-weight:600}
+.top p span{font-weight:400;color:var(--mute);margin-left:10px}
+.actions{display:flex;gap:20px}
+.share-btn{font-weight:600}
+button{font:inherit;color:inherit;background:none;border:0;padding:4px 0;cursor:pointer;text-decoration:underline;
+text-decoration-color:var(--line);text-decoration-thickness:2px;text-underline-offset:5px}
+button:hover,button[aria-pressed="true"]{text-decoration-color:var(--hot)}
+button:focus-visible{outline:2px solid var(--hot);outline-offset:4px}
+.why{font-size:clamp(20px,2.6vw,27px);line-height:1.3;margin-top:clamp(20px,3.2vw,36px)}
+/* the year plot */
+.plot{display:block;width:100%;height:auto;margin-top:34px}
+.plot .night{fill:var(--night)}
+.plot .mark{stroke:var(--mark);fill:none}
+.plot .mark.hot{stroke:var(--hot)}
+.caption{color:var(--mute);margin-top:14px;max-width:76ch}
+.caption .key{color:var(--hot);font-weight:600}
+.grid{stroke:var(--line)}
+.ax{font:13px var(--text);fill:var(--mute)}
+.val{font:600 14px var(--text);fill:var(--ink)}
+.bar{fill:var(--mark)}.bar.hot{fill:var(--hot)}
+.hit{fill:transparent}
+.b.on .hit{fill:var(--mute);fill-opacity:.14}
+/* totals */
+.totals{display:grid;grid-template-columns:1fr 1fr;gap:40px 72px;align-items:end}
+.num{font-size:clamp(120px,19vw,208px);line-height:.8;letter-spacing:-.02em}
+.num.second{font-size:64px;line-height:1;margin-top:34px;letter-spacing:0}
+.what{color:var(--mute);max-width:38ch;margin-top:12px}
+.second+.what{margin-top:0}
+.ledger{width:100%;border-collapse:collapse}
+.ledger th,.ledger td{text-align:left;font-weight:400;padding:9px 0;border-top:1px solid var(--line);vertical-align:baseline}
+.ledger td{font-weight:600;text-align:right;padding-left:12px;white-space:nowrap}
+.ledger .dim{font-weight:400;color:var(--mute);width:1%}
 /* charts */
-.chart{display:block;width:100%;height:auto;margin:4px 0 0;overflow:visible}
-.chart .grid{stroke:var(--line)}
-.chart .ax{font:10px var(--mono);fill:var(--mute);text-anchor:middle}
-.chart .val{font:600 12px var(--sans);fill:var(--ink);text-anchor:middle}
-.chart .bar{fill:var(--c1);transition:opacity .15s}
-.chart .bar.hot{fill:var(--acc)}
-.chart .hit{fill:transparent}
-.chart .pv{display:none;font:500 10px var(--mono);fill:var(--mute);text-anchor:middle}
-.chart:has(.b.on) .bar{opacity:.32}
-.chart .b.on .bar{opacity:1}
-[data-t]{cursor:default}
-/* calendar */
-.cal{display:block;width:100%;height:auto;margin:6px 0 0;overflow:visible}
-.cal .ax{font:10px var(--mono);fill:var(--mute)}
-.cal .d{stroke:transparent;stroke-width:1.5}
-.cal .d.on{stroke:var(--ink)}
-.h0{fill:var(--h0);background:var(--h0)}.h1{fill:var(--h1);background:var(--h1)}
-.h2{fill:var(--h2);background:var(--h2)}.h3{fill:var(--h3);background:var(--h3)}
-.h4{fill:var(--h4);background:var(--h4)}.cal .hot,.calleg .hot{fill:var(--acc);background:var(--acc)}
-.calleg{display:flex;align-items:center;gap:4px;margin-top:14px;font:11px var(--mono);color:var(--mute)}
-.calleg i{width:11px;height:11px;border-radius:3px;display:inline-block}
-.calleg span{margin:0 6px}.calleg span:first-child{margin-left:0}
-.calleg .gap{flex:1}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:0 24px;margin-top:22px}
-.stat{border-top:1px solid var(--line);padding:12px 0 0}
-.stat .v{font-size:26px;line-height:1.1}
-.stat .l{font-size:12.5px;color:var(--mute);margin-top:3px}
-.two{display:grid;grid-template-columns:8fr 5fr;gap:48px}
-.two.even{grid-template-columns:1fr 1fr}
-.two>section{border-top:none;padding:0}
-.pair{border-top:1px solid var(--line);padding:40px 0}
-/* tokens */
-.mix{display:flex;height:24px;border-radius:7px;overflow:hidden;gap:2px;background:var(--paper)}
-.mix i{display:block;height:100%;transition:opacity .15s}
-.mix:has(.on) i:not(.on){opacity:.35}
-.c1{background:var(--c1)}.c2{background:var(--c2)}.c3{background:var(--c3)}.c4{background:var(--c4)}
-.leg{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:16px 0 20px}
-.leg.leg3{grid-template-columns:repeat(3,1fr)}
-.li{display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:baseline}
-.li b{width:9px;height:9px;border-radius:2px;display:inline-block}
-.li span{font-size:12.5px;color:var(--mute)}
-.li strong{grid-column:2;font:600 22px/1.15 var(--serif);letter-spacing:-.02em}
-.li em{grid-column:2;font:11px var(--mono);font-style:normal;color:var(--mute)}
-.note{font-size:13.5px;color:var(--mute);margin:0;max-width:66ch}
-.note b{color:var(--ink);font-weight:600}
-.warn{font-size:13.5px;color:#8a4a1c;background:#fdf1e7;border-radius:8px;padding:10px 12px;margin:14px 0 0}
-html[data-theme="dark"] .warn{color:#f5c299;background:#322216}
-/* meters */
-.mrow{display:grid;grid-template-columns:minmax(100px,175px) 1fr 64px;align-items:center;gap:12px;padding:6px 8px;margin:0 -8px;border-radius:8px;font-size:14px;transition:background .15s}
-.mrow.on{background:var(--chip)}
-.mrow.has-mt{grid-template-columns:minmax(100px,175px) 1fr 64px 64px}
-.mn{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mv{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
-.mt{text-align:right;font:11px var(--mono);color:var(--mute)}
-.mbar{height:8px;background:var(--chip);border-radius:99px;overflow:hidden}
-.mbar i{display:block;height:100%;background:var(--c1);border-radius:99px}
-.mrow:first-of-type .mbar i{background:var(--acc)}
+.chart{display:block;width:100%;height:auto;overflow:visible}
+.chart .ax,.chart .val,.chart .pv{text-anchor:middle}
+.chart .ax.y{text-anchor:end}
+.chart .pv{display:none;font:12px var(--text);fill:var(--mute)}
+.cal{display:block;width:100%;height:auto;margin-top:36px;overflow:visible}
+.cal .d{stroke:transparent;stroke-width:1.5}.cal .d.on{stroke:var(--ink)}
+.h0{fill:var(--h0)}.h1{fill:var(--h1)}.h2{fill:var(--h2)}.h3{fill:var(--h3)}.h4{fill:var(--h4)}.cal .hot{fill:var(--hot)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:88px 72px;margin-top:88px}
+.two>section{margin:0;min-width:0}
+.note{color:var(--mute);margin-top:14px}
+.warn{margin-top:14px;padding-left:12px;border-left:3px solid var(--hot);overflow-wrap:anywhere}
+.mrow{display:grid;grid-template-columns:minmax(0,200px) 1fr auto;align-items:center;gap:0 16px;padding:7px 0}
+.models .mrow{grid-template-columns:minmax(0,230px) 1fr 74px 118px}
+.two .mrow{grid-template-columns:minmax(0,136px) 1fr auto}
+.mrow.on{background:var(--night)}
+.mn{overflow-wrap:anywhere}
+.mbar i{display:block;height:12px;background:var(--mark)}
+.mv{font-weight:600;text-align:right}
+.mt{color:var(--mute);text-align:right}
 .narrow{display:none}
-.two .mrow{grid-template-columns:minmax(80px,130px) 1fr 58px}
-/* share modal */
-.modal{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;padding:20px;background:#141311b8;backdrop-filter:blur(4px)}
-.modal.open{display:flex}
-.sheet{width:min(760px,100%);max-height:92vh;overflow:auto;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 24px 64px #0000004d}
-.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
-.sheet-head h3{font:600 20px/1.1 var(--serif);margin:0}
-.seg{display:inline-flex;gap:4px;background:var(--chip);padding:3px;border-radius:999px}
-.seg button{border:none;background:transparent;color:var(--mute);font:500 11px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:7px 11px;border-radius:999px;cursor:pointer}
-.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #00000018}
-.sheet-controls{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
-.card-stage{display:flex;justify-content:center;background:var(--chip);border:1px solid var(--line);border-radius:12px;padding:14px}
-.card-stage canvas{display:block;max-width:100%;max-height:54vh;width:auto;height:auto;border-radius:10px;box-shadow:0 12px 32px #00000024}
-.sheet-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
-.sheet-note{font:11.5px/1.4 var(--mono);color:var(--mute)}
-/* footer */
-footer{border-top:1.5px solid var(--ink);padding-top:14px;display:flex;justify-content:space-between;gap:24px;
-font:11px/1.6 var(--mono);color:var(--mute)}
-footer p{margin:0;max-width:60ch}
-footer code{font-size:11px}
+/* tooltip */
+.tip{position:fixed;left:0;top:0;z-index:20;pointer-events:none;visibility:hidden;background:var(--ink);color:var(--paper);
+padding:6px 10px;white-space:nowrap;font:15px/1.35 var(--text)}
+.tip.show{visibility:visible}
+.tip b{display:block;font-weight:600}
+/* share card */
+dialog{width:min(820px,calc(100% - 24px));max-height:94vh;border:1px solid var(--ink);padding:22px 24px;background:var(--paper);color:var(--ink)}
+dialog::backdrop{background:#0b151ccc}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:6px 24px;flex-wrap:wrap}
+.choice{display:flex;gap:18px}
+canvas{display:block;max-width:100%;max-height:60vh;margin:16px auto;outline:1px solid var(--line)}
+.sheet-note{color:var(--mute);max-width:42ch;font-size:15px}
+footer{border-top:1px solid var(--line);margin-top:88px;padding-top:14px;font-size:15px;color:var(--mute)}
 @media (max-width:680px){
-  main{padding:40px 16px 32px}
-  .tiles{grid-template-columns:1fr 1fr}
-  .pdf .lg,.btn .lg{display:none}
-  .stats{grid-template-columns:1fr;gap:12px}
-  .two,.two.even{grid-template-columns:1fr;gap:40px}
-  .leg,.leg.leg3{grid-template-columns:1fr 1fr}
-  footer{flex-direction:column}
+  main{padding:18px 16px 36px}
+  body{font-size:16px}
+  .top{margin-bottom:34px}
+  section,.two{margin-top:64px}
+  .totals,.two{grid-template-columns:minmax(0,1fr);gap:40px}
+  .two{gap:64px}
   .wide{display:none}.narrow{display:block}
-  .mrow.has-mt{grid-template-columns:minmax(80px,130px) 1fr 58px}.mt{display:none}
-  .two .chart{max-width:420px}
+  .ax{font-size:12px}
+  .mrow,.models .mrow{grid-template-columns:1fr auto auto;gap:3px 12px}
+  .two .mrow{grid-template-columns:1fr auto}
+  .mbar{grid-row:2;grid-column:1/-1}
 }
 @page{size:A4;margin:13mm 12mm}
 @media print{
-  html,html[data-theme="dark"]{color-scheme:light;--ink:#1d1b18;--mute:#6b665e;--line:#e8e4dc;--paper:#ffffff;--card:#ffffff;--chip:#f2eee7;--acc:#3b5bdb;--acc-soft:#dbe4ff;--c1:#2f4858;--c2:#3b5bdb;--c3:#e9b44c;--c4:#8aa39b;--h0:#efebe4;--h1:#d3dce0;--h2:#9db0ba;--h3:#62808f;--h4:#2f4858}
-  body{background:#fff;font-size:13.5px}
-  main{max-width:none;padding:0;zoom:.9}
-  .actions,.pdf,.tip,.modal{display:none!important}
+  :root,html[data-theme="dark"]{color-scheme:light;""" + _LIGHT + """;--paper:#fff}
+  main{max-width:none;padding:0;zoom:.66}
+  .actions,.tip,dialog{display:none!important}
   .wide{display:block!important}.narrow{display:none!important}
   .chart.few .pv{display:inline}
-  section{padding:26px 0}.pair{padding:26px 0}
-  .hero{margin-top:36px}.tiles{margin-top:30px}
-  .tile{background:#fff}
-  section,.pair,.stats,.tiles,.mrow,.leg{break-inside:avoid}
-  h2,.kicker{break-after:avoid}
+  section,.two{margin-top:54px}
+  .two>section{margin:0}
+  section,.two,.mrow{break-inside:avoid}
+  h2{break-after:avoid}
 }
 """
 
@@ -621,107 +652,77 @@ TEMPLATE = """<!doctype html>
 {css}</style></head>
 <body><main>
 
-<section class="cover">
-  <div class="top"><p class="kicker">Antigravity · Wrapped {year}</p>
+<header>
+  <div class="top"><p>Antigravity Wrapped {year} <span>{period}</span></p>
     <div class="actions">
-      <button class="btn primary share-btn" type="button" title="Generate a privacy-safe PNG share card"><svg viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="2"/><circle cx="6" cy="6.8" r="1.1"/><path d="M3.5 11.5 7 8.2l2.3 2.1 1.6-1.5 1.8 2.7"/></svg><span class="lg">Share </span>Card</button>
-      <button class="btn icon theme-btn" type="button" title="Toggle light and dark theme" aria-label="Toggle theme"><svg viewBox="0 0 16 16"><path d="M13.2 9.8A5.4 5.4 0 1 1 6.2 2.8a4.3 4.3 0 0 0 7 7Z"/></svg></button>
-      <button class="pdf" type="button" title="Save this report as a PDF"><svg viewBox="0 0 16 16"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13.5h10"/></svg><span class="lg">Save as </span>PDF</button>
+      <button class="share-btn" type="button">Share card</button>
+      <button class="theme-btn" type="button">Dark mode</button>
+      <button class="pdf" type="button">Save as PDF</button>
     </div>
   </div>
-  <h1>{headline}<br>of <em>code</em>,<br>in zero gravity.</h1>
-  <div class="range">{period} · {active_days} active days · {sessions} sessions</div>
-  <div class="hero">
-    <div class="v">{tokens}</div>
-    <div class="l">tokens processed, {hit} of the input read from the cache</div>
-  </div>
-  <div class="tiles">{tiles}</div>
-  {pace_line}
+  <h1>{headline}</h1>
+  {why}
+  {plot}
+  <p class="caption">{caption}</p>
+</header>
+
+<section class="totals">
+  <div><p class="num">{tokens}</p><p class="what">tokens</p>{cost}</div>
+  <table class="ledger">{ledger}</table>
 </section>
 
-{arch}
-
 <section>
-  <p class="kicker">Rhythm</p>
   <h2>{timeline_title}</h2>
-  <p class="sub">{timeline_unit}</p>
+  <p class="sub">{timeline_sub}</p>
   {timeline}
-  <div class="stats">{facts}</div>
+  {days}
 </section>
-{days}
 
-<div class="pair two">
-  <section><p class="kicker">Clock</p><h2>Peak hour {peak_hour}</h2><p class="sub">When you type your prompts.</p>{hours_svg}</section>
-  <section><p class="kicker">Week</p><h2>Mostly on {peak_day}</h2><p class="sub">Prompts by weekday.</p>{week_svg}</section>
+<div class="two">
+  <section><h2>Most prompts on {peak_day}s</h2><p class="sub">Prompts by weekday.</p>{week_svg}</section>
+  <section><h2>Where the tokens went</h2><p class="sub">Share of all tokens.</p>{token_table}<p class="note">{cache_line}</p>{unpriced}</section>
 </div>
 
-<section>
-  <p class="kicker">Under the hood</p>
-  <h2>Where the tokens went</h2>
-  {mix}
-  <p class="note">{cache_line}</p>
-  {unpriced}
-</section>
+<section class="models"><h2>Models</h2><p class="sub">{model_note}</p>{models}</section>
 
-<section>
-  <p class="kicker">Models · {model_count} used</p>
-  <h2>Who you worked with</h2>
-  {models}
-</section>
-
-<div class="pair two even">
-  <section><p class="kicker">Projects · {project_count} total</p><h2>Top projects</h2>{projects}</section>
-  <section><p class="kicker">Tools</p><h2>Tools reached for</h2>{tools}</section>
+<div class="two">
+  <section><h2>Projects</h2><p class="sub">{project_note}</p>{projects}</section>
+  <section><h2>Tools</h2><p class="sub">By number of calls.</p>{tools}</section>
 </div>
 
-<footer>
-  <p>Generated locally from <code>~/.gemini/antigravity</code>. Nothing left your machine.
-  Costs are API list prices ({prices_updated}); subscriptions are billed differently.</p>
-  <p>Antigravity Wrapped<br>Unofficial, not affiliated with Google.</p>
-</footer>
+<footer>Made on this computer from <code>~/.gemini/antigravity</code>. Costs use API list prices from {prices_updated};
+subscriptions are billed differently. Unofficial, not affiliated with Google.</footer>
 </main>
 
-<div class="modal" id="share-modal" role="dialog" aria-modal="true" aria-labelledby="share-title">
-  <div class="sheet">
-    <div class="sheet-head">
-      <h3 id="share-title">Shareable Wrapped Card</h3>
-      <button class="btn close-btn" type="button">Close</button>
+<dialog id="share-modal" aria-labelledby="share-title">
+  <div class="row"><h2 id="share-title">Share card</h2><button class="close-btn" type="button">Close</button></div>
+  <div class="row">
+    <div class="choice" role="group" aria-label="Card shape">
+      <button type="button" aria-pressed="true" data-ratio="wide">Landscape</button>
+      <button type="button" aria-pressed="false" data-ratio="tall">Portrait</button>
     </div>
-    <div class="sheet-controls">
-      <div class="seg" role="group" aria-label="Card aspect ratio">
-        <button type="button" class="on" data-ratio="wide">Landscape 1200x630</button>
-        <button type="button" data-ratio="tall">Portrait 1080x1350</button>
-      </div>
-      <div class="seg" role="group" aria-label="Card color theme">
-        <button type="button" class="on" data-card-theme="light">Paper</button>
-        <button type="button" data-card-theme="dark">Ink</button>
-      </div>
-    </div>
-    <div class="card-stage"><canvas id="share-canvas" width="1200" height="630"></canvas></div>
-    <div class="sheet-foot">
-      <span class="sheet-note">Privacy-safe: project names and prompts are never included.</span>
-      <div class="actions">
-        <button class="btn copy-btn" type="button">Copy summary</button>
-        <button class="btn primary dl-btn" type="button">Download PNG</button>
-      </div>
+    <div class="choice" role="group" aria-label="Card colours">
+      <button type="button" aria-pressed="true" data-card-theme="light">Light</button>
+      <button type="button" aria-pressed="false" data-card-theme="dark">Dark</button>
     </div>
   </div>
-</div>
+  <canvas id="share-canvas" width="1200" height="630" role="img" aria-label="Preview of the share card"></canvas>
+  <div class="row">
+    <p class="sheet-note">The card shows the dates and hours you worked. Project names and prompts are left out.</p>
+    <div class="choice">
+      <button class="copy-btn" type="button">Copy as text</button>
+      <button class="dl-btn" type="button">Download PNG</button>
+    </div>
+  </div>
+</dialog>
 
 <script id="wrapped-data" type="application/json">{card_json}</script>
 <script>{script}</script>
 </body></html>
 """
 
-DAYS_SECTION = """
-<section>
-  <p class="kicker">Calendar</p>
-  <h2>{active} of {total} days</h2>
-  <p class="sub">One square per day, darker when the {what} was higher. Hover a day to read it.</p>
-  {cal}
-  <div class="calleg"><span>Less</span><i class="h0"></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><span>More</span><b class="gap"></b><i class="hot"></i><span>busiest day</span></div>
-</section>
-"""
+DAYS_SECTION = """{cal}
+  <p class="note">One square per day. The stronger the blue, the {what}. The busiest day, {busiest}, is pink.</p>"""
 
 SCRIPT = """
 (function () {
@@ -749,226 +750,111 @@ SCRIPT = """
   addEventListener("beforeprint", hide);
   document.querySelector(".pdf").addEventListener("click", function () { hide(); print(); });
 
-  var root = document.documentElement;
+  var root = document.documentElement, qs = new URLSearchParams(location.search);
   var themeBtn = document.querySelector(".theme-btn");
   function setTheme(name) {
     if (name === "dark") root.setAttribute("data-theme", "dark");
     else root.removeAttribute("data-theme");
+    themeBtn.textContent = name === "dark" ? "Light mode" : "Dark mode";
   }
-  if (themeBtn) {
-    themeBtn.addEventListener("click", function () {
-      setTheme(root.getAttribute("data-theme") === "dark" ? "light" : "dark");
-    });
-  }
+  themeBtn.addEventListener("click", function () {
+    setTheme(root.getAttribute("data-theme") === "dark" ? "light" : "dark");
+  });
+  setTheme(qs.get("theme") === "dark" ? "dark" : "light");
 
-  var raw = document.getElementById("wrapped-data");
+  var data = JSON.parse(document.getElementById("wrapped-data").textContent);
   var modal = document.getElementById("share-modal");
   var canvas = document.getElementById("share-canvas");
-  if (!raw || !modal || !canvas) return;
-  var data = JSON.parse(raw.textContent);
   var ratio = "wide", cardTheme = "light";
-
-  function roundRect(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-  }
+  var BIG = '"Barlow Condensed", "Arial Narrow", sans-serif', TEXT = 'Barlow, "Segoe UI", sans-serif';
 
   function drawCard() {
-    var dark = cardTheme === "dark";
-    var W = ratio === "tall" ? 1080 : 1200;
-    var H = ratio === "tall" ? 1350 : 630;
+    var dark = cardTheme === "dark", tall = ratio === "tall";
+    var W = tall ? 1080 : 1200, H = tall ? 1350 : 630, pad = tall ? 64 : 52;
     canvas.width = W; canvas.height = H;
     var ctx = canvas.getContext("2d");
-    var bg = dark ? "#141311" : "#fdfcfa";
-    var panel = dark ? "#1d1b18" : "#ffffff";
-    var ink = dark ? "#f4f1ea" : "#1d1b18";
-    var mute = dark ? "#a39d92" : "#6b665e";
-    var line = dark ? "#2e2b26" : "#e8e4dc";
-    var barC = dark ? "#68899c" : "#2f4858";
-    var acc = dark ? data.accentDark : data.accentLight;
-    var pad = ratio === "tall" ? 72 : 58;
+    var ink = dark ? "#e6edf0" : "#14242e", mute = dark ? "#9aabb4" : "#53646e";
+    var line = dark ? "#2f414c" : "#cdd6da", mark = dark ? "#74b3dc" : "#1c5d8c", hot = dark ? "#ff7ab8" : "#b3126a";
+    function text(s, x, y, font, color, align) {
+      ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align || "left"; ctx.fillText(s, x, y);
+      return ctx.measureText(s).width;
+    }
+    function fit(s, size, width, weight, family) {     // largest font size at which s fits
+      do { ctx.font = weight + " " + size + "px " + family; size -= 2; } while (ctx.measureText(s).width > width && size > 14);
+      return ctx.font;
+    }
+    ctx.fillStyle = dark ? "#101c24" : "#f7f9f9"; ctx.fillRect(0, 0, W, H);
 
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = acc; ctx.fillRect(0, 0, W, 10);
+    var small = (tall ? 26 : 21) + "px " + TEXT, y = pad + (tall ? 22 : 14);
+    text(data.brand + " " + data.year, pad, y, "600 " + small, ink);
+    text(data.period, W - pad, y, "400 " + small, mute, "right");
 
-    ctx.fillStyle = acc;
-    ctx.font = '500 18px "JetBrains Mono", monospace';
-    ctx.fillText(data.kicker, pad, pad + 18);
-
-    ctx.fillStyle = mute;
-    ctx.font = '500 17px "JetBrains Mono", monospace';
-    ctx.textAlign = "right";
-    ctx.fillText(data.period, W - pad, pad + 18);
-    ctx.textAlign = "left";
-
-    if (ratio === "wide") {
-      ctx.fillStyle = ink;
-      ctx.font = '600 120px Fraunces, Georgia, serif';
-      ctx.fillText(data.tokens, pad, pad + 140);
-      ctx.fillStyle = mute;
-      ctx.font = '500 21px Inter, system-ui, sans-serif';
-      ctx.fillText("tokens processed  ·  " + data.cacheHit + " cache hit rate", pad, pad + 196);
-
-      if (data.apiUsd) {
-        roundRect(ctx, W - pad - 310, pad + 52, 310, 136, 18);
-        ctx.fillStyle = acc; ctx.fill();
-        ctx.fillStyle = "#ffffff";
-        ctx.font = '600 56px Fraunces, Georgia, serif';
-        ctx.fillText(data.apiUsd, W - pad - 282, pad + 124);
-        ctx.fillStyle = "#eef2ff";
-        ctx.font = '500 17px Inter, system-ui, sans-serif';
-        ctx.fillText("API-equivalent value", W - pad - 282, pad + 158);
-      }
-
-      var tiles = [
-        [data.activeDays, "active days"],
-        [data.prompts, "prompts typed"],
-        [data.toolCalls, "tool calls"],
-        [data.activeHours, "active coding"],
-      ];
-      var tw = (W - pad * 2 - 42) / 4, ty = pad + 226;
-      tiles.forEach(function (item, idx) {
-        var tx = pad + idx * (tw + 14);
-        roundRect(ctx, tx, ty, tw, 106, 14);
-        ctx.fillStyle = panel; ctx.fill();
-        ctx.strokeStyle = line; ctx.lineWidth = 1.5; ctx.stroke();
-        ctx.fillStyle = ink; ctx.font = '600 38px Fraunces, Georgia, serif';
-        ctx.fillText(item[0], tx + 20, ty + 54);
-        ctx.fillStyle = mute; ctx.font = '500 16px Inter, system-ui, sans-serif';
-        ctx.fillText(item[1], tx + 20, ty + 84);
-      });
-
-      var by = ty + 144;
-      ctx.strokeStyle = line; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(pad, by); ctx.lineTo(W - pad, by); ctx.stroke();
-
-      if (data.archetype) {
-        ctx.fillStyle = acc; ctx.font = '500 14px "JetBrains Mono", monospace';
-        ctx.fillText("CODING PERSONALITY", pad, by + 36);
-        ctx.fillStyle = ink; ctx.font = '600 44px Fraunces, Georgia, serif';
-        ctx.fillText(data.archetype, pad, by + 84);
-        ctx.fillStyle = mute; ctx.font = '500 18px Inter, system-ui, sans-serif';
-        ctx.fillText(data.archetypeWhy + ".", pad, by + 114);
-      }
-
-      var bars = data.bars || [];
-      if (bars.length) {
-        var bwArea = 340, bhArea = 96, bx0 = W - pad - bwArea, by0 = by + 22;
-        var slot = bwArea / bars.length, bw = Math.max(4, slot * 0.66);
-        bars.forEach(function (val, idx) {
-          var bh = Math.max(4, val * bhArea);
-          ctx.fillStyle = idx === data.hotIdx ? acc : barC;
-          roundRect(ctx, bx0 + idx * slot, by0 + bhArea - bh, bw, bh, Math.min(4, bw / 2));
-          ctx.fill();
-        });
-      }
-    } else {
-      ctx.fillStyle = ink;
-      ctx.font = '600 156px Fraunces, Georgia, serif';
-      ctx.fillText(data.tokens, pad, pad + 210);
-      ctx.fillStyle = mute;
-      ctx.font = '500 28px Inter, system-ui, sans-serif';
-      ctx.fillText("tokens processed  ·  " + data.cacheHit + " cache hit", pad, pad + 260);
-
-      var sy = pad + 310;
-      if (data.apiUsd) {
-        roundRect(ctx, pad, sy, W - pad * 2, 160, 22);
-        ctx.fillStyle = acc; ctx.fill();
-        ctx.fillStyle = "#ffffff";
-        ctx.font = '600 76px Fraunces, Georgia, serif';
-        ctx.fillText(data.apiUsd, pad + 34, sy + 92);
-        ctx.fillStyle = "#eef2ff";
-        ctx.font = '500 22px Inter, system-ui, sans-serif';
-        ctx.fillText("API-equivalent value" + (data.cacheSaved ? "  ·  " + data.cacheSaved + " saved by cache" : ""), pad + 34, sy + 132);
-        sy += 192;
-      }
-
-      var grid = [
-        [data.activeDays, "active days"],
-        [data.prompts, "prompts typed"],
-        [data.toolCalls, "tool calls"],
-        [data.activeHours, "active coding"],
-      ];
-      var cw = (W - pad * 2 - 22) / 2;
-      grid.forEach(function (item, idx) {
-        var gx = pad + (idx % 2) * (cw + 22);
-        var gy = sy + Math.floor(idx / 2) * 144;
-        roundRect(ctx, gx, gy, cw, 124, 18);
-        ctx.fillStyle = panel; ctx.fill();
-        ctx.strokeStyle = line; ctx.lineWidth = 2; ctx.stroke();
-        ctx.fillStyle = ink; ctx.font = '600 50px Fraunces, Georgia, serif';
-        ctx.fillText(item[0], gx + 28, gy + 64);
-        ctx.fillStyle = mute; ctx.font = '500 21px Inter, system-ui, sans-serif';
-        ctx.fillText(item[1], gx + 28, gy + 100);
-      });
-
-      var py = sy + 324;
-      if (data.archetype) {
-        ctx.fillStyle = acc; ctx.font = '500 18px "JetBrains Mono", monospace';
-        ctx.fillText("CODING PERSONALITY", pad, py);
-        ctx.fillStyle = ink; ctx.font = '600 62px Fraunces, Georgia, serif';
-        ctx.fillText(data.archetype, pad, py + 68);
-        ctx.fillStyle = mute; ctx.font = '500 24px Inter, system-ui, sans-serif';
-        ctx.fillText(data.archetypeWhy + ".", pad, py + 108);
-      }
-
-      var barsT = data.bars || [];
-      if (barsT.length) {
-        var bwA = W - pad * 2, bhA = 140, byT = H - pad - 205;
-        var slotT = bwA / barsT.length, barW = Math.max(8, slotT * 0.66);
-        barsT.forEach(function (val, idx) {
-          var bh = Math.max(6, val * bhA);
-          ctx.fillStyle = idx === data.hotIdx ? acc : barC;
-          roundRect(ctx, pad + idx * slotT, byT + bhA - bh, barW, bh, Math.min(6, barW / 2));
-          ctx.fill();
-        });
-      }
+    y += tall ? 160 : 104;
+    text(data.headline, pad, y, fit(data.headline, tall ? 168 : 118, W - pad * 2, "600", BIG), ink);
+    if (data.why) {
+      y += tall ? 84 : 58;
+      text(data.why, pad, y, fit(data.why, tall ? 34 : 27, W - pad * 2, "400", TEXT), ink);
     }
 
-    ctx.fillStyle = mute;
-    ctx.font = '500 15px "JetBrains Mono", monospace';
-    var footL = data.topModel ? ("Top model: " + data.topModel + "  ·  Peak: " + data.peakHour + " " + data.peakDay) : ("Peak: " + data.peakHour + " " + data.peakDay);
-    ctx.fillText(footL, pad, H - 28);
-    ctx.textAlign = "right";
-    ctx.fillText(data.repoShort, W - pad, H - 28);
-    ctx.textAlign = "left";
+    // the year plot: dates across, 06:00 at the top, 06:00 the next day at the bottom
+    var ax = tall ? 20 : 16, x0 = pad + ax * 3.2, y0 = y + (tall ? 80 : 50), pw = W - pad - x0;
+    var ph = H - y0 - (tall ? 350 : 134), pitch = pw / data.cols, k;
+    ctx.fillStyle = dark ? "#1a2a35" : "#e2eaef";
+    ctx.fillRect(x0, y0 + data.night[0] / 1440 * ph, pw, (data.night[1] - data.night[0]) / 1440 * ph);
+    for (k = 0; k < 5; k++) {
+      ctx.fillStyle = line; ctx.fillRect(x0, y0 + k * ph / 4, pw, 1);
+      text(["06:00", "12:00", "18:00", "00:00", "06:00"][k], x0 - 9, y0 + k * ph / 4 + ax * .35, ax + "px " + TEXT, mute, "right");
+    }
+    data.ticks.forEach(function (m) { if (!m[0] || pw - m[0] * pitch > ax * 3) text(m[1], x0 + m[0] * pitch, y0 - 10, ax + "px " + TEXT, mute); });
+    [0, 1].forEach(function (h) {
+      ctx.fillStyle = h ? hot : mark;
+      data.marks.forEach(function (m) {
+        if (m[3] !== h) return;
+        var w = Math.max(1.5, Math.min(pitch, 18)) * (h ? 1.6 : 1);
+        ctx.fillRect(x0 + (m[0] + .5) * pitch - w / 2, y0 + m[1] / 1440 * ph, w, Math.max(2, m[2] / 1440 * ph));
+      });
+    });
+
+    var facts = [[data.tokens, "tokens"]];
+    if (data.apiUsd) facts.push([data.apiUsd, "at API list prices"]);
+    facts.push([data.activeDays, "active days"], [data.activeHours, "active hours"]);
+    var fy = tall ? H - 218 : H - 62, fx = pad;
+    facts.forEach(function (f, i) {
+      if (tall) { fx = pad + (i % 2) * (W - pad * 2) / 2; if (i === 2) fy += 104; }
+      var w = text(f[0], fx, fy, "600 " + (tall ? 84 : 56) + "px " + BIG, ink);
+      fx += w + 12;
+      fx += text(f[1], fx, fy, (tall ? 28 : 21) + "px " + TEXT, mute) + 44;
+    });
+    text(data.repoShort, pad, H - (tall ? 44 : 24), (tall ? 22 : 16) + "px " + TEXT, mute);
   }
 
   function openModal() {
     hide();
-    modal.classList.add("open");
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawCard);
-    else drawCard();
+    if (!modal.open) modal.showModal();
+    // canvas text does not trigger font loading, so ask for the fonts before drawing
+    Promise.all(["600 40px 'Barlow Condensed'", "600 20px Barlow", "20px Barlow"].map(function (f) {
+      return document.fonts.load(f);
+    })).then(drawCard, drawCard);
   }
-  function closeModal() { modal.classList.remove("open"); }
-
   document.querySelector(".share-btn").addEventListener("click", openModal);
-  document.querySelector(".close-btn").addEventListener("click", closeModal);
-  modal.addEventListener("click", function (e) { if (e.target === modal) closeModal(); });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeModal(); });
+  document.querySelector(".close-btn").addEventListener("click", function () { modal.close(); });
+  modal.addEventListener("click", function (e) { if (e.target === modal) modal.close(); });
 
-  modal.querySelectorAll("[data-ratio]").forEach(function (b) {
-    b.addEventListener("click", function () {
-      ratio = b.getAttribute("data-ratio");
-      modal.querySelectorAll("[data-ratio]").forEach(function (x) { x.classList.toggle("on", x === b); });
-      drawCard();
+  function choose(attr, value) {
+    modal.querySelectorAll("[" + attr + "]").forEach(function (x) {
+      x.setAttribute("aria-pressed", String(x.getAttribute(attr) === value));
     });
+  }
+  function setRatio(r) { ratio = r; choose("data-ratio", r); }
+  function setCardTheme(c) { cardTheme = c; choose("data-card-theme", c); }
+  modal.querySelectorAll("[data-ratio]").forEach(function (b) {
+    b.addEventListener("click", function () { setRatio(b.getAttribute("data-ratio")); drawCard(); });
   });
   modal.querySelectorAll("[data-card-theme]").forEach(function (b) {
-    b.addEventListener("click", function () {
-      cardTheme = b.getAttribute("data-card-theme");
-      modal.querySelectorAll("[data-card-theme]").forEach(function (x) { x.classList.toggle("on", x === b); });
-      drawCard();
-    });
+    b.addEventListener("click", function () { setCardTheme(b.getAttribute("data-card-theme")); drawCard(); });
   });
 
   document.querySelector(".dl-btn").addEventListener("click", function () {
-    drawCard();
     var a = document.createElement("a");
     a.download = data.fileSlug.replace(".png", (ratio === "tall" ? "-story" : "") + ".png");
     a.href = canvas.toDataURL("image/png");
@@ -977,27 +863,24 @@ SCRIPT = """
 
   var copyBtn = document.querySelector(".copy-btn");
   copyBtn.addEventListener("click", function () {
-    var lines = [
+    var txt = [
       data.brand + " " + data.year + " (" + data.period + ")",
-      data.tokens + " tokens" + (data.apiUsd ? " · " + data.apiUsd + " API-equivalent" : "") + " · " + data.cacheHit + " cache hit",
-      data.activeDays + " active days · " + data.prompts + " prompts · " + data.activeHours + " active coding · " + data.streak + " streak",
-    ];
-    if (data.archetype) lines.push("Personality: " + data.archetype + " (" + data.archetypeWhy + ")");
-    lines.push(data.repoUrl);
-    var txt = lines.join("\\n");
+      data.headline + (data.why ? ": " + data.why : ""),
+      data.tokens + " tokens" + (data.apiUsd ? ", " + data.apiUsd + " at API list prices" : "") + ", " + data.cacheHit + " of input from cache",
+      data.activeDays + " active days, " + data.prompts + " prompts, " + data.activeHours + " active hours, longest streak " + data.streak + " days",
+      data.repoUrl,
+    ].join("\\n");
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(txt).then(function () {
-        copyBtn.textContent = "Copied!";
-        setTimeout(function () { copyBtn.textContent = "Copy summary"; }, 1800);
+        copyBtn.textContent = "Copied";
+        setTimeout(function () { copyBtn.textContent = "Copy as text"; }, 1800);
       });
     }
   });
 
-  var qs = new URLSearchParams(location.search);
-  if (qs.get("theme") === "dark") setTheme("dark");
   if (qs.get("card") === "1") {
-    if (qs.get("cardTheme") === "dark") cardTheme = "dark";
-    if (qs.get("ratio") === "tall") ratio = "tall";
+    if (qs.get("cardTheme") === "dark") setCardTheme("dark");
+    if (qs.get("ratio") === "tall") setRatio("tall");
     openModal();
   }
 })();

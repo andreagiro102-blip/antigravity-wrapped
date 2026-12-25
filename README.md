@@ -1,31 +1,19 @@
-<div align="center">
-
 # Antigravity Wrapped
 
-**Spotify Wrapped for Google Antigravity — your year in review, in one local page.**
-Tokens, API-equivalent cost, Gemini & Claude models, projects, tools, working hours, calendar heatmap, coding personality, and a privacy-safe PNG share card — built from the logs already on your machine.
+Your year with Google Antigravity on one page, made from the logs already on your computer.
 
-[![Live Demo](https://img.shields.io/badge/Live_Demo-Interactive_Report-3b5bdb?style=for-the-badge)](https://andreagiro102-blip.github.io/antigravity-wrapped/demo.html)
-[![Release](https://img.shields.io/github/v/release/andreagiro102-blip/antigravity-wrapped?style=for-the-badge&color=2f4858)](https://github.com/andreagiro102-blip/antigravity-wrapped/releases)
-[![CI](https://img.shields.io/github/actions/workflow/status/andreagiro102-blip/antigravity-wrapped/ci.yml?style=for-the-badge&label=tests)](https://github.com/andreagiro102-blip/antigravity-wrapped/actions)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3b5bdb?style=for-the-badge)](https://www.python.org/)
-[![Zero Dependencies](https://img.shields.io/badge/dependencies-zero-2f4858?style=for-the-badge)](#development)
-[![MIT License](https://img.shields.io/badge/license-MIT-8aa39b?style=for-the-badge)](LICENSE)
+![The report on demo data: the year plot, totals, monthly cost and the share card](assets/demo.gif)
 
-![demo](assets/demo.gif)
+[Open the live demo](https://andreagiro102-blip.github.io/antigravity-wrapped/demo.html), watch the [video](assets/demo.mp4), or see the [whole page](assets/report.png). All of them use [generated logs](demo/make_demo_logs.py).
 
-<sub>Report made from <a href="demo/make_demo_logs.py">generated demo logs</a>. ▶ <a href="assets/demo.mp4">Full-quality video</a> · 🌐 <a href="https://andreagiro102-blip.github.io/antigravity-wrapped/demo.html">Try the interactive live demo</a></sub>
-
-</div>
-
----
+[![CI](https://img.shields.io/github/actions/workflow/status/andreagiro102-blip/antigravity-wrapped/ci.yml?label=tests)](https://github.com/andreagiro102-blip/antigravity-wrapped/actions)
 
 ## Quick start
 
-One command, zero third-party dependencies. You only need Python 3.9+:
+You need Python 3.9 or newer and nothing else.
 
 ```bash
-# uvx (recommended: runs instantly without installing)
+# uvx (runs it without installing)
 uvx --from git+https://github.com/andreagiro102-blip/antigravity-wrapped antigravity-wrapped
 
 # pipx
@@ -36,37 +24,29 @@ pip install git+https://github.com/andreagiro102-blip/antigravity-wrapped
 antigravity-wrapped
 ```
 
-It reads `~/.gemini/antigravity`, prints a concise terminal recap, writes **`antigravity-wrapped.html`** in the current folder, and opens it in your browser. The report is 100% self-contained (no network calls, fonts embedded) with **Light & Dark editorial themes**, interactive hover tooltips, a one-click **Share Card** PNG exporter, and **Save as PDF**:
+It reads `~/.gemini/antigravity`, prints a short recap in the terminal, writes `antigravity-wrapped.html` in the current folder and opens it. The page works offline and has a light and a dark mode. To get a PDF as well:
 
 ```bash
-antigravity-wrapped --year 2026 --pdf   # also writes antigravity-wrapped.pdf via headless Chrome, Edge or Chromium
+antigravity-wrapped --year 2026 --pdf   # uses the Chrome, Edge or Chromium you already have
 ```
 
-## Privacy-safe Share Card
+## What's on the page
 
-Click **Share Card** in the report header to export a **1200×630** (X / LinkedIn / Reddit) or **1080×1350** (Stories) PNG card in Paper or Ink theme, or copy a clean text recap. **Project folder names and prompts are never included on the share card.**
+The headline is your coding personality, such as The Night Owl or The Delegator, with the number that earned it. Under it is the year plot: every stretch of work you did, placed by date and time of day, so late nights, weeks off and changes of habit are easy to spot. Phones get the same plot with the dates running down the page.
 
-<p align="center">
-  <img src="assets/share-card.png" width="760" alt="Antigravity Wrapped 2026 privacy-safe PNG share card showing tokens, API-equivalent cost, active days, coding personality, and monthly rhythm">
-</p>
+Below that:
 
-## What's inside
+- total tokens, and what they would cost at API list prices
+- active days and hours, sessions, prompts, tool calls, longest streak and busiest day
+- cost by month (by day for short periods) and a calendar with one square per day
+- prompts by weekday, and how much of the input came from the prompt cache
+- the models, projects and tools you used most
 
-| | |
-|---|---|
-| **Tokens & API-equivalent cost** | Total tokens split into cache read, cache write (when explicitly logged), output and input, plus what the same usage would cost at public API list prices (`1.25×` cache write on Claude, `1.0×` on Gemini) and your average pace per active day |
-| **Coding personality** | *The Night Owl*, *The Early Bird*, *The Weekend Warrior*, *The Swarm Commander*, *The Marathoner*, *The Delegator*, *The Streak Keeper*, *The Polyglot*, or *The Builder* — with the stat that earned it |
-| **Rhythm & streaks** | Month-by-month (or day-by-day for short periods), busiest day, longest streak, longest session, and active hours |
-| **Calendar heatmap** | GitHub-style daily activity grid for the entire period, shaded by cost or tokens |
-| **Clock & week** | Your peak coding hour and favourite weekday |
-| **Prompt caching** | Cache hit rate and estimated net API savings |
-| **Models** | Gemini 4 / 3.x / 2.5 and Claude 5.5 / 5 / 4.x models (including effort tiers like `-high`, `-medium` and long-context tiers) with cost and token share |
-| **Projects & tools** | Your top workspaces from `conversation_summaries.db`, and which tools Antigravity reached for (`read_file`, `run_command`, `edit_file`, `swarm`…) |
-| **Dark mode, Share Card & PDF** | Instant light/dark editorial toggle, offline Canvas PNG share card (landscape & portrait), and print-ready A4 PDF export |
+## Share card
 
-<details><summary><b>See a full report screenshot</b></summary>
-<br><img src="assets/report.png" width="600" alt="Full Antigravity Wrapped report (demo data)">
-</details>
+**Share card** makes a PNG of the headline, the year plot and four totals, in landscape (1200×630) or portrait (1080×1350), light or dark. It shows the dates and hours you worked. It leaves out project names and prompts.
+
+<img src="assets/share-card.png" width="760" alt="Share card: The Night Owl, a plot of every working session in 2026 by date and hour, 2.3B tokens, $875 at API list prices, 241 active days, 234 active hours">
 
 ## Options
 
@@ -74,7 +54,7 @@ Click **Share Card** in the report header to export a **1200×630** (X / LinkedI
 |---|---|
 | `--year 2026` | Only one calendar year |
 | `--since 2026-10-01` / `--until ...` | Any custom date range |
-| `--hide-projects` | Shows "Project 1, 2..." instead of workspace folder names. **Use it before sharing the full HTML** |
+| `--hide-projects` | Shows "Project 1, 2..." instead of workspace folder names. Use it before sharing the full HTML |
 | `--json` | Prints the raw stats as JSON instead of HTML, for your own scripts or dashboards |
 | `--prices prices.json` | Adds or overrides model prices: `{"model-id": [input, output, cache_read]}` (or optional 4th `cache_write`) in $ per million tokens |
 | `-o file.html` | Output path |
@@ -101,10 +81,10 @@ The cost is an **API-equivalent** figure showing what the same token volume woul
 
 ## Privacy
 
-- Runs **100% locally**. No network calls, no API keys, no telemetry.
-- Prompt and reply text is never read into the report. Only timestamps, token counts, model names, tool names and workspace folder names are used.
-- `conversation_summaries.db` is opened in **read-only** mode.
-- The **Share Card** never includes project names, and `--hide-projects` strips workspace folder names from the full HTML report too.
+- The tool makes no network calls and needs no API key.
+- Prompt and reply text never reaches the report. It uses timestamps, token counts, model names, tool names and workspace folder names.
+- `conversation_summaries.db` is opened read-only.
+- The HTML report shows folder names unless you pass `--hide-projects`.
 
 ## FAQ
 
@@ -120,7 +100,7 @@ python -m antigravity_wrapped --antigravity-dir demo/fake-antigravity --year 202
 ```
 
 **Also using Claude Code?**
-Check out the sister project: **[Claude Code Wrapped](https://github.com/andreagiro102-blip/claude-wrapped)** ([live demo](https://andreagiro102-blip.github.io/claude-wrapped/)) — built with the same zero-dependency accuracy and editorial design for `~/.claude/projects`.
+There is a sister project for `~/.claude/projects`: [Claude Code Wrapped](https://github.com/andreagiro102-blip/claude-wrapped).
 
 ## Development
 
@@ -139,9 +119,9 @@ antigravity_wrapped/
   pricing.py    API list prices for Gemini & Claude models (update when new models ship)
   stats.py      aggregates everything into the numbers in the report
   archetype.py  picks your coding personality
-  render.py     self-contained HTML with inline SVG charts, dark mode & Canvas share card
+  render.py     the HTML page, its SVG charts and the share card
   pdf.py        HTML -> A4 PDF with a local headless Chromium
-  fonts/        Fraunces, Inter, JetBrains Mono (latin subsets, embedded in the report)
+  fonts/        Barlow and Barlow Condensed (latin subsets, embedded in the report)
 ```
 
 Contributions are welcome, especially **prices for new models** (`pricing.py`) and **new personalities** (`archetype.py`).

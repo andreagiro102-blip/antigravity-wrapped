@@ -24,6 +24,17 @@ def _active_minutes(events) -> float:
     return total
 
 
+def _stretches(events) -> list:
+    """Split sorted timestamps into (start, end) runs without a pause longer than IDLE_GAP_MIN."""
+    out = []
+    for t in events:
+        if out and (t - out[-1][1]).total_seconds() / 60 <= IDLE_GAP_MIN:
+            out[-1][1] = t
+        else:
+            out.append([t, t])
+    return out
+
+
 def _longest_streak(days) -> tuple[int, date | None]:
     best, run, end, prev = 0, 0, None, None
     for d in sorted(days):
@@ -87,6 +98,10 @@ def build(sc: Scan, prices: dict, since: date | None = None, until: date | None 
             sessions.append({"id": s.id, "project": s.project, "start": ev[0],
                              "active_min": _active_minutes(ev)})
     longest = max(sessions, key=lambda s: s["active_min"], default=None)
+
+    stretches = [{"start": a, "end": b, "longest": bool(longest) and s.id == longest["id"]}
+                 for s in sc.sessions.values()
+                 for a, b in _stretches([t for t in s.events if inside(t)])]
 
     ranked = sorted(projects.items(),
                     key=lambda kv: (kv[1]["usd"], kv[1]["tokens"], kv[1]["messages"]),
@@ -153,6 +168,7 @@ def build(sc: Scan, prices: dict, since: date | None = None, until: date | None 
         "streak": {"days": streak, "end": streak_end},
         "busiest_day": {"day": busiest, **by_day[busiest]},
         "longest_session": longest,
+        "stretches": stretches,
         "hours": hours,
         "weekdays": weekdays,
         "daily": [{"day": d, **by_day[d]} for d in days],

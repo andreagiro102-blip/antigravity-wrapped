@@ -1,12 +1,10 @@
 Fonts embedded in the report (latin subsets, WOFF2, from Google Fonts):
-  Fraunces-600.woff2       Fraunces
-  Inter.woff2              Inter (variable weight)
-  JetBrainsMono-500.woff2  JetBrains Mono
-All three are licensed under the SIL Open Font License 1.1, reproduced below.
+  Barlow-400.woff2           Barlow
+  Barlow-600.woff2           Barlow
+  BarlowCondensed-600.woff2  Barlow Condensed
+All are licensed under the SIL Open Font License 1.1, reproduced below.
 
-Copyright 2018 The Fraunces Project Authors (https://github.com/undercasetype/Fraunces)
-Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
-Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

@@ -18,16 +18,16 @@ from __future__ import annotations
 
 
 def pick_archetype(signals: dict) -> tuple[str, str] | None:
-    """Return (title, one-line reason) - e.g. ("The Night Owl", "41% of your prompts after 10 pm").
+    """Return (title, one-line reason) - e.g. ("The Night Owl", "41% of your prompts came between 10 pm and 5 am").
 
     Returning None hides the card.
     """
     s = signals
     # rarest traits first: the first rule that matches wins
     if s.get("night_share", 0) > 0.25:
-        return ("The Night Owl", f"{s['night_share']:.0%} of your prompts came after 10 pm")
+        return ("The Night Owl", f"{s['night_share']:.0%} of your prompts came between 10 pm and 5 am")
     if s.get("morning_share", 0) > 0.30:
-        return ("The Early Bird", f"{s['morning_share']:.0%} of your prompts came before 10 am")
+        return ("The Early Bird", f"{s['morning_share']:.0%} of your prompts came between 5 and 10 am")
     if s.get("weekend_share", 0) > 0.35:
         return ("The Weekend Warrior", f"{s['weekend_share']:.0%} of your prompts on Saturdays and Sundays")
     if s.get("subagent_share", 0) > 0.25:
@@ -43,4 +43,5 @@ def pick_archetype(signals: dict) -> tuple[str, str] | None:
                 f"you shipped {s['longest_streak_days']} consecutive days without missing one")
     if s.get("models_used", 0) >= 5:
         return ("The Polyglot", f"you worked across {s['models_used']} different models")
-    return ("The Builder", f"{s.get('active_days', 0)} days shipping with Antigravity")
+    n = s.get("active_days", 0)
+    return ("The Builder", f"you worked with Antigravity on {n} day{'' if n == 1 else 's'}")

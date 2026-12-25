@@ -449,8 +449,14 @@ def render(s: dict) -> str:
     caption += ("Each day runs from 06:00 to 06:00, so work after midnight sits with the evening before. "
                 "The band marks 22:00 to 05:00.")
 
+    parallel = []
+    if s["parallel_hours"] * 60 >= 1:
+        n = s["parallel_hours"]
+        parallel = [("In parallel", f"{n:,.0f} h" if n >= 1 else f"{n * 60:.0f} min",
+                     f'up to {s["parallel_peak"]} at once')]
     ledger = [("Active days", f'{s["active_days"]:,}', f'of {(p["end"] - p["start"]).days + 1:,}'),
               ("Active time", f'{s["active_hours"]:,.0f} h', "pauses left out"),
+              *parallel,
               ("Sessions", f'{s["sessions"]:,}', f'{pace["avg_session_min"]:.0f} min on average'),
               ("Prompts you typed", f'{s["prompts"]:,}', f'{pace["prompts_per_active_day"]:.0f} per active day'),
               ("Tool calls", f'{s["tool_calls"]:,}', f'{pace["tool_calls_per_prompt"]:.1f} per prompt'),

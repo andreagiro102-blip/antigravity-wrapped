@@ -304,6 +304,25 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(minutes, [10, 0])
         self.assertTrue(all(x["longest"] for x in s["stretches"]))
 
+    def test_agents_side_by_side_do_not_multiply_active_hours(self):
+        def every_ten_minutes(first_hour):
+            return [planner_step(i, f"2026-05-11T{first_hour + i // 6:02d}:{i % 6}0:00Z") for i in range(13)]
+        for n in range(3):
+            self.write_conv(f"conv-agent-{n}", every_ten_minutes(10))      # three agents, 10:00 to 12:00
+        self.write_conv("conv-later", every_ten_minutes(11))               # one more, 11:00 to 13:00
+        self.write_conv("conv-after", every_ten_minutes(13))               # starts as the last one ends
+        s = build(scan(self.tmp.name), load_prices(), since=date(2026, 5, 11))
+        self.assertAlmostEqual(s["active_hours"], 5)
+        self.assertAlmostEqual(s["parallel_hours"], 2)
+        self.assertEqual(s["parallel_peak"], 4)
+        self.assertAlmostEqual(s["pace"]["avg_session_min"], 120)          # still per session
+        self.assertIn("up to 4 at once", render(s))
+
+    def test_no_parallel_row_when_nothing_overlapped(self):
+        s = build(scan(self.tmp.name), load_prices())
+        self.assertEqual(s["parallel_hours"], 0)
+        self.assertNotIn("In parallel", render(s))
+
     def test_report_leads_with_personality_and_plots_every_stretch(self):
         s = build(scan(self.tmp.name), load_prices())
         page = render(s)

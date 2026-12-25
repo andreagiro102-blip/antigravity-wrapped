@@ -35,6 +35,27 @@ def _stretches(events) -> list:
     return out
 
 
+def _clock_time(stretches) -> tuple[float, float, int]:
+    """(hours with any conversation running, hours with two or more, most at the same moment).
+
+    Conversations overlap when agents run side by side, so adding up their lengths would count
+    the same hour several times."""
+    edges = sorted([(s["start"], 1) for s in stretches if s["end"] > s["start"]]
+                   + [(s["end"], -1) for s in stretches if s["end"] > s["start"]])
+    active = parallel = 0.0
+    running = peak = 0
+    prev = None
+    for t, step in edges:              # at the same instant, ends (-1) sort before starts (+1)
+        if running:
+            hours = (t - prev).total_seconds() / 3600
+            active += hours
+            parallel += hours if running > 1 else 0
+        running += step
+        peak = max(peak, running)
+        prev = t
+    return active, parallel, peak
+
+
 def _longest_streak(days) -> tuple[int, date | None]:
     best, run, end, prev = 0, 0, None, None
     for d in sorted(days):
@@ -122,7 +143,8 @@ def build(sc: Scan, prices: dict, since: date | None = None, until: date | None 
         months[d.strftime("%Y-%m")]["usd"] += by_day[d]["usd"]
 
     fed = tokens["input"] + tokens["cache_read"] + tokens["cache_write"]
-    total_active = sum(s["active_min"] for s in sessions)
+    session_min = sum(s["active_min"] for s in sessions)     # overlaps count once per session here
+    active_hours, parallel_hours, parallel_peak = _clock_time(stretches)
     n_prompts = len(prompts)
 
     signals = {
@@ -132,7 +154,7 @@ def build(sc: Scan, prices: dict, since: date | None = None, until: date | None 
         "longest_streak_days": streak,
         "active_days": len(days),
         "period_days": (days[-1] - days[0]).days + 1,
-        "avg_session_min": total_active / max(1, len(sessions)),
+        "avg_session_min": session_min / max(1, len(sessions)),
         "longest_session_min": longest["active_min"] if longest else 0,
         "subagent_share": sum(m.sidechain for m in msgs) / len(msgs),
         "tool_calls_per_prompt": sum(tools.values()) / max(1, n_prompts),
@@ -163,7 +185,9 @@ def build(sc: Scan, prices: dict, since: date | None = None, until: date | None 
         "prompts": n_prompts,
         "tool_calls": sum(tools.values()),
         "active_days": len(days),
-        "active_hours": total_active / 60,
+        "active_hours": active_hours,
+        "parallel_hours": parallel_hours,
+        "parallel_peak": parallel_peak,
         "sessions": len(sessions),
         "streak": {"days": streak, "end": streak_end},
         "busiest_day": {"day": busiest, **by_day[busiest]},

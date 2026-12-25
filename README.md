@@ -37,7 +37,7 @@ The headline is your coding personality, such as The Night Owl or The Delegator,
 Below that:
 
 - total tokens, and what they would cost at API list prices
-- active days and hours, sessions, prompts, tool calls, longest streak and busiest day
+- active days and hours, time with several agents running at once, sessions, prompts, tool calls, longest streak and busiest day
 - cost by month (by day for short periods) and a calendar with one square per day
 - prompts by weekday, and how much of the input came from the prompt cache
 - the models, projects and tools you used most
@@ -46,7 +46,7 @@ Below that:
 
 **Share card** makes a PNG of the headline, the year plot and four totals, in landscape (1200×630) or portrait (1080×1350), light or dark. It shows the dates and hours you worked. It leaves out project names and prompts.
 
-<img src="assets/share-card.png" width="760" alt="Share card: The Night Owl, a plot of every working session in 2026 by date and hour, 2.3B tokens, $875 at API list prices, 241 active days, 234 active hours">
+<img src="assets/share-card.png" width="760" alt="Share card: The Night Owl, a plot of every working session in 2026 by date and hour, 2.3B tokens, $875 at API list prices, 241 active days, 225 active hours">
 
 ## Options
 
@@ -74,7 +74,7 @@ Antigravity Wrapped handles the quirks of that format cleanly:
 - **Attributes `CHECKPOINT` steps** (context compaction, which logs token usage without a `model` field) to the conversation's active model
 - **Counts only explicit prompts** (`USER_INPUT` with `source == "USER_EXPLICIT"`), excluding system messages, ephemeral messages, and history injections
 - **Detects subagents & swarm workers** from `conversation_summaries.db` (`parent_conversation_id`, `nesting_depth`, `agent_name`) to compute your subagent share and *The Swarm Commander* trait
-- **Measures active hours** without pauses longer than 15 minutes, so a window left open overnight does not inflate your coding time
+- Measures active hours by the clock: pauses over 15 minutes are left out, and an hour with six agents running side by side counts as one hour. The "In parallel" row shows how long two or more sessions overlapped
 - **Prices Gemini and Claude models accurately** (including Antigravity effort suffixes like `-low`, `-medium`, `-high`, `-xhigh` and `claude-haiku-5-5` long-context tiers) and **never guesses a price**: an unknown model is shown as *unpriced*, with its tokens still counted
 
 The cost is an **API-equivalent** figure showing what the same token volume would cost at standard API list prices.
